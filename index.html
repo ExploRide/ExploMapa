@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-22 v.0.733';
+    const BUILD_VERSION = '2026-12-22 v.0.734';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -3639,6 +3639,39 @@ body.mobile-layout #mapSaveToast {
   }
 }
 
+
+/* Oddzielna strefa dotyku strzałki nie uruchamia klawiatury. */
+.dropdown-input-wrapper > button.dropdown-arrow,
+#mobilePinModal .dropdown-input-wrapper > button.dropdown-arrow {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  touch-action: manipulation;
+  z-index: 1;
+}
+#mobilePinModal .dropdown-input-wrapper > button.dropdown-arrow {
+  right: -8px;
+  width: 40px;
+  height: 34px;
+  color: #bfc3cc;
+}
+#mobilePinModal .dropdown-input-wrapper > input {
+  padding-right: 32px !important;
+}
+body > .list-dropdown > :is(div, span) {
+  display: block;
+  padding: 9px 10px;
+  color: #f0f0f0;
+}
 </style>
 </head>
 <body>
@@ -9504,7 +9537,7 @@ function emojiHtml(str, hue = 0) {
       }
     }
 
-    function setupDropdownInput(input, itemsFn) {
+    function setupDropdownInput(input, itemsFn, loadItems = null) {
       if (!input || typeof itemsFn !== 'function') return;
       let wrapper = input.parentElement?.classList?.contains('dropdown-input-wrapper') ? input.parentElement : null;
       if (wrapper) {
@@ -9518,7 +9551,10 @@ function emojiHtml(str, hue = 0) {
       wrapper.appendChild(input);
       input.style.paddingRight = '28px';
       input.style.boxSizing = 'border-box';
-      const arrow = document.createElement('span');
+      const arrow = document.createElement('button');
+      arrow.type = 'button';
+      arrow.setAttribute('aria-label', 'Rozwiń listę');
+      arrow.setAttribute('aria-expanded', 'false');
       arrow.textContent = '▼';
       arrow.className = 'dropdown-arrow';
       wrapper.appendChild(arrow);
@@ -9571,8 +9607,7 @@ function emojiHtml(str, hue = 0) {
           const value = `${item}`;
           const div = document.createElement('div');
           div.textContent = value;
-          div.addEventListener('pointerdown', e => chooseValue(value, e));
-          div.addEventListener('mousedown', e => chooseValue(value, e));
+          div.addEventListener('click', e => chooseValue(value, e));
           list.appendChild(div);
         });
       }
@@ -9591,29 +9626,55 @@ function emojiHtml(str, hue = 0) {
         }
         const rect = wrapper.getBoundingClientRect();
         const viewportHeight = window.visualViewport?.height || window.innerHeight || document.documentElement.clientHeight || 0;
-        const spaceBelow = Math.max(120, viewportHeight - rect.bottom - 8);
+        const spaceBelow = viewportHeight - rect.bottom - 8;
+        const above = spaceBelow < 150 && rect.top > spaceBelow;
+        list.style.transform = above ? 'translateY(-100%)' : '';
         list.style.position = 'fixed';
         list.style.left = `${Math.round(rect.left)}px`;
         list.style.right = 'auto';
-        list.style.top = `${Math.round(rect.bottom + 2)}px`;
+        list.style.top = `${Math.round(above ? rect.top - 2 : rect.bottom + 2)}px`;
         list.style.width = `${Math.round(rect.width)}px`;
-        list.style.maxHeight = `${Math.min(220, spaceBelow)}px`;
+        list.style.maxHeight = `${Math.min(220, above ? rect.top - 8 : spaceBelow)}px`;
         list.style.zIndex = '2147483605';
       }
 
-      function show() {
+      let opening = 0;
+      function displayItems(message) {
         populate();
-        if (!list.children.length) {
-          hide();
-          return;
+        if (!list.children.length && message) {
+          const status = document.createElement('span');
+          status.textContent = message;
+          list.appendChild(status);
         }
+        if (!list.children.length) return hide();
         moveListToBodyForMobile();
         positionList();
         list.style.display = 'block';
+        arrow.setAttribute('aria-expanded', 'true');
+      }
+      async function show() {
+        const token = ++opening;
+        const pending = loadItems?.();
+        const empty = loadItems ? 'Brak podkategorii. Użyj +, aby dodać.' : '';
+        displayItems(pending ? 'Wczytywanie podkategorii…' : empty);
+        if (!pending) return;
+        let message = empty;
+        try {
+          await pending;
+        } catch (error) {
+          console.warn('Błąd pobierania podkategorii', error);
+          message = 'Nie udało się pobrać podkategorii. Spróbuj ponownie.';
+        }
+        if (token !== opening) return;
+        if (!wrapper.isConnected) return hide();
+        displayItems(message);
       }
       function hide() {
+        opening++;
+        arrow.setAttribute('aria-expanded', 'false');
         list.style.display = 'none';
         list.style.position = '';
+        list.style.transform = '';
         list.style.left = '';
         list.style.right = '';
         list.style.top = '';
@@ -9622,17 +9683,13 @@ function emojiHtml(str, hue = 0) {
         list.style.zIndex = '';
         restoreListToWrapper();
       }
-      let lastPointerToggleAt = 0;
-      const toggle = e => {
+      // Jedno dotknięcie emituje zarówno pointerdown, jak i touchstart.
+      arrow.addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();
-        if (e.type === 'click' && Date.now() - lastPointerToggleAt < 500) return;
-        if (e.type === 'pointerdown') lastPointerToggleAt = Date.now();
+        input.blur();
         list.style.display === 'block' ? hide() : show();
-      };
-      arrow.addEventListener('pointerdown', toggle);
-      arrow.addEventListener('touchstart', toggle, { passive: false });
-      arrow.addEventListener('click', toggle);
+      });
       input.addEventListener('focus', show);
       input.addEventListener('click', e => { e.stopPropagation(); show(); });
       input.addEventListener('touchstart', e => { e.stopPropagation(); show(); }, { passive: true });
@@ -11882,16 +11939,33 @@ function emojiHtml(str, hue = 0) {
 
 
     
+function getPinSources() {
+  const pinSources = [{ collection: "pinezki2", layerOverride: null }];
+  if (warstwy[PINTEREST_LAYER_NAME] || layerDocs[PINTEREST_LAYER_NAME]) {
+    pinSources.push({ collection: PINTEREST_PINS_COLLECTION, layerOverride: PINTEREST_LAYER_NAME });
+  }
+  return pinSources;
+}
+
+// Formularz i przycisk „Załaduj pinezki” mogą czekać na te same dane.
+const pendingPinReads = new Map();
+function fetchPinSnapshots(sources) {
+  return Promise.all(sources.map(({ collection }) => {
+    if (!pendingPinReads.has(collection)) {
+      pendingPinReads.set(collection, db.collection(collection).get()
+        .finally(() => pendingPinReads.delete(collection)));
+    }
+    return pendingPinReads.get(collection);
+  }));
+}
+
 function zaladujPinezkiZFirestore() {
   const firestoreFetchStartTs = performance.now();
   showLoading(0);
   const isMobileLayout = window.innerWidth <= 700;
   console.log('[lazy-markers:debug] Firestore pins will be stored as data first; Leaflet markers are created on viewport/list demand.', { isMobileLayout });
-  const pinSources = [{ collection: "pinezki2", layerOverride: null }];
-  if (warstwy[PINTEREST_LAYER_NAME] || layerDocs[PINTEREST_LAYER_NAME]) {
-    pinSources.push({ collection: PINTEREST_PINS_COLLECTION, layerOverride: PINTEREST_LAYER_NAME });
-  }
-  Promise.all(pinSources.map(source => db.collection(source.collection).get()))
+  const pinSources = getPinSources();
+  fetchPinSnapshots(pinSources)
   .then(async snaps => {
     updatePerformanceDebug('firestore fetch', performance.now() - firestoreFetchStartTs);
     const createMarkersStartTs = performance.now();
@@ -12029,6 +12103,9 @@ function zaladujPinezkiZFirestore() {
     setMainLoadingProgress(96);
     await waitForFirestoreProgressPaint();
     pinsFirestoreLoaded = true;
+    if (snaps.every(snap => !snap.metadata.fromCache)) {
+      saveCategoryCatalog(categoriesByMain);
+    }
     // Warstwy bez zapisanego stanu były domyślnie dodawane do mapy.
     for (const layerData of Object.values(warstwy)) layerData.visible ??= true;
     updatePerformanceDebug('marker batch creation total', performance.now() - createMarkersStartTs);
@@ -12667,7 +12744,7 @@ function zaladujPinezkiZFirestore() {
         existingMessage: 'Ta podkategoria już istnieje. Kliknij Zapisz, aby przypisać do niej pinezkę.',
         addedMessage: 'Dodano podkategorię. Kliknij Zapisz, aby przypisać do niej pinezkę.'
       }));
-      setupDropdownInput(editCategoryInput, () => getCategorySuggestions(editMainCategoryInput ? editMainCategoryInput.value : getPinMainCategory(p)));
+      setupDropdownInput(editCategoryInput, () => getCategorySuggestions(editMainCategoryInput ? editMainCategoryInput.value : getPinMainCategory(p)), loadCategorySuggestions);
       if (editMainCategoryInput) {
         editMainCategoryInput.addEventListener('change', () => {
           if (editCategoryInput) editCategoryInput.value = '';
@@ -13125,7 +13202,7 @@ function zaladujPinezkiZFirestore() {
         existingMessage: 'Ta podkategoria już istnieje. Ta pinezka zostanie do niej przypisana po zapisie.',
         addedMessage: 'Dodano podkategorię. Ta pinezka zostanie do niej przypisana po zapisie.'
       }));
-      setupDropdownInput(newCategoryInput, () => getCategorySuggestions(newMainCategoryInput ? newMainCategoryInput.value : MAIN_CATEGORY_URBEX));
+      setupDropdownInput(newCategoryInput, () => getCategorySuggestions(newMainCategoryInput ? newMainCategoryInput.value : MAIN_CATEGORY_URBEX), loadCategorySuggestions);
       if (newMainCategoryInput) newMainCategoryInput.addEventListener('change', () => { if (newCategoryInput) newCategoryInput.value = ''; });
       setupInlineFieldLabel(container.querySelector('#odKogoNew'), 'Od kogo');
       setupInlineFieldLabel(container.querySelector('#kategoriaGlownaNew'), 'Kategoria główna');
@@ -16530,8 +16607,57 @@ function getTripPointEmoji(p) {
       });
     }
 
+    // Na telefonie mapa startuje bez pinezek. Zachowujemy tylko nazwy
+    // podkategorii, osobno dla każdego konta i bez zmiany filtrów mapy.
+    function categoryCatalogKey() {
+      return 'pinCategories:v1:' + firebase.auth().currentUser.uid;
+    }
+
+    function saveCategoryCatalog(sets) {
+      const catalog = Object.fromEntries(MAIN_CATEGORY_OPTIONS.map(main => [main, [...sets[main]].filter(Boolean)]));
+      try {
+        localStorage.setItem(categoryCatalogKey(), JSON.stringify(catalog));
+      } catch (error) {
+        console.warn('Nie udało się zapisać podkategorii', error);
+      }
+      return catalog;
+    }
+
+    let categoryCatalog;
+    let categoryRequest;
+    function loadCategorySuggestions() {
+      if (pinsFirestoreLoaded) return;
+      if (!categoryCatalog) {
+        try {
+          const cached = JSON.parse(localStorage.getItem(categoryCatalogKey()));
+          if (MAIN_CATEGORY_OPTIONS.every(main => Array.isArray(cached?.[main]))) categoryCatalog = cached;
+        } catch (error) {
+          console.warn('Nie udało się odczytać podkategorii', error);
+        }
+      }
+      if (categoryCatalog) return;
+      if (!categoryRequest) {
+        categoryRequest = fetchPinSnapshots(getPinSources()).then(snaps => {
+          if (pinsFirestoreLoaded) return;
+          const sets = Object.fromEntries(MAIN_CATEGORY_OPTIONS.map(main => [main, new Set()]));
+          for (const snap of snaps) {
+            snap.forEach(doc => {
+              const { mainCategory, category } = resolveMainCategoryForCategory(doc.get('kategoriaGlowna'), doc.get('kategoria'));
+              if (category) sets[mainCategory].add(category);
+            });
+          }
+          if (snaps.every(snap => !snap.metadata.fromCache)) categoryCatalog = saveCategoryCatalog(sets);
+          else categoryCatalog = sets;
+        }).finally(() => { categoryRequest = null; });
+      }
+      return categoryRequest;
+    }
+
     function getCategorySuggestions(main) {
-      return getCategoriesForMain(normalizeMainCategory(main)).filter(c => c);
+      const key = normalizeMainCategory(main);
+      const local = getCategoriesForMain(key).filter(Boolean);
+      if (pinsFirestoreLoaded || !categoryCatalog) return local;
+      return [...new Set([...local, ...categoryCatalog[key]])].sort((a, b) => a.localeCompare(b, 'pl'));
     }
 
     function pinMatchesCategoryFilters(pin) {
@@ -18918,7 +19044,7 @@ function confirmLayerDelete() {
         modal.style.display = 'flex';
         refreshMobileEmojiPicker();
         setupLayerDropdownByMainCategory(layerInput, mainCatInput);
-        setupDropdownInput(catInput, () => getCategorySuggestions(mainCatInput.value));
+        setupDropdownInput(catInput, () => getCategorySuggestions(mainCatInput.value), loadCategorySuggestions);
         mainCatInput.onchange = () => { catInput.value = ''; if (layerInput) layerInput.value = ''; };
       }
 
