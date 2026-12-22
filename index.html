@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-22 v.0.728';
+    const BUILD_VERSION = '2026-12-22 v.0.729';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -5933,7 +5933,7 @@ function slugify(str) {
     let pendingTripDeletes = new Set();
 
     function getClusterIconSize(count) {
-      return count >= BIG_CLUSTER_COUNT ? 56 : count >= 100 ? 46 : 38;
+      return count >= BIG_CLUSTER_COUNT ? 56 : count >= 100 ? 46 : count >= 5 ? 38 : 30;
     }
 
     const ADAPTIVE_CLUSTER_DISABLE_BELOW = 500;
@@ -5970,7 +5970,7 @@ function slugify(str) {
 
     // Promień w pikselach ekranu. Przy zbliżaniu rozdzielamy sąsiednie grupy wcześniej.
     function getClusterRadius(zoom) {
-      return Math.max(46, Math.min(68, 58 - (zoom - 7) * 3));
+      return Math.max(46, Math.min(94, 84 - (zoom - 7) * 8));
     }
 
     // Warstwy klastrują się niezależnie. Rozsuwamy tylko ich liczniki,
