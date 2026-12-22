@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-22 v.0.729';
+    const BUILD_VERSION = '2026-12-22 v.0.730';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -2087,11 +2087,6 @@ body.mobile-layout .popup-description.scrollable {
   display: grid;
   gap: 4px;
 }
-.main-category-filters label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 .main-category-title {
   font-weight: 700;
   font-size: 12px;
@@ -2979,18 +2974,39 @@ img.emoji {
 
     #mainCategoryFilters .main-category-options {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 6px;
+      grid-template-columns: 1fr 1fr minmax(max-content, 1fr);
+      padding: 3px;
+      border-radius: 8px;
+      background: #12161d;
+      border: 1px solid #444;
+      container-type: inline-size;
     }
-
-    #mainCategoryFilters .main-category-options label {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      min-width: 0;
-      white-space: nowrap;
-      font-size: 12px;
+    .main-category-options label {
+      position: relative;
+      cursor: pointer;
     }
+    .main-category-options input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .main-category-options span {
+      display: grid;
+      place-items: center;
+      min-height: 34px;
+      padding: 0 5px;
+      border-radius: 5px;
+      color: #cbd2db;
+      font-size: min(1em, 5cqi);
+      font-weight: 700;
+    }
+    .main-category-options label:hover span { background: #303844; }
+    .main-category-options input:checked + span { background: #bc2429; color: white; }
+    .main-category-options input:focus-visible + span { outline: 2px solid white; }
 
     #kategorie-lista .main-category-section {
       display: flex;
@@ -3790,10 +3806,11 @@ body.mobile-layout #mapSaveToast {
       </div>
       </div>
       <div id="mainCategoryFilters" class="main-category-filters">
-        <div class="main-category-title">Kategoria główna</div>
-        <div class="main-category-options">
-          <label><input type="checkbox" id="maincat-urbex" checked> URBEX</label>
-          <label><input type="checkbox" id="maincat-turystyczne" checked> TURYSTYCZNE</label>
+        <div class="main-category-title" id="mainCategoryTitle">Kategoria główna</div>
+        <div class="main-category-options" role="radiogroup" aria-labelledby="mainCategoryTitle">
+          <label><input type="radio" name="mainCategoryFilter" value="URBEX"><span>URBEX</span></label>
+          <label><input type="radio" name="mainCategoryFilter" value="both" checked><span>Obie</span></label>
+          <label><input type="radio" name="mainCategoryFilter" value="TURYSTYCZNE"><span>TURYSTYCZNE</span></label>
         </div>
         <div class="main-pins-toggle-row">
           <button id="collapseAllLayers" type="button">Rozwiń</button>
@@ -16523,26 +16540,20 @@ function getTripPointEmoji(p) {
     }
 
     function updateMainCategoryFilterUI() {
-      const urbex = document.getElementById('maincat-urbex');
-      const tur = document.getElementById('maincat-turystyczne');
-      if (!urbex || !tur) return;
-      urbex.checked = selectedMainCategories.has(MAIN_CATEGORY_URBEX);
-      tur.checked = selectedMainCategories.has(MAIN_CATEGORY_TURYSTYCZNE);
-      const apply = () => {
-        selectedMainCategories = new Set();
-        if (urbex.checked) selectedMainCategories.add(MAIN_CATEGORY_URBEX);
-        if (tur.checked) selectedMainCategories.add(MAIN_CATEGORY_TURYSTYCZNE);
-        updateCategoryFilter();
-        generujListeWarstw();
-      };
-      updateMainPinsVisibilityToggleLabels();
-      if (!urbex.dataset.bound) {
-        urbex.dataset.bound = '1';
-        tur.dataset.bound = '1';
-        urbex.addEventListener('change', apply);
-        tur.addEventListener('change', apply);
+      const group = document.querySelector('#mainCategoryFilters .main-category-options');
+      const selected = selectedMainCategories.size === 1 ? [...selectedMainCategories][0] : 'both';
+      for (const option of group.querySelectorAll('input')) {
+        option.checked = option.value === selected;
       }
+      updateMainPinsVisibilityToggleLabels();
     }
+
+    document.querySelector('#mainCategoryFilters .main-category-options').addEventListener('change', event => {
+      const value = event.target.value;
+      selectedMainCategories = new Set(value === 'both' ? MAIN_CATEGORY_OPTIONS : [value]);
+      updateCategoryFilter();
+      generujListeWarstw();
+    });
 
     function updateStatusFilter() {
       const container = document.getElementById('status-lista');
