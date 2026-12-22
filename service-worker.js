@@ -258,6 +258,9 @@ self.addEventListener('fetch', event => {
     return;
   }
 
+  // Standardowe kafelki OSM korzystają z czasu ważności nadanego przez serwer.
+  if (url.hostname === 'tile.openstreetmap.org') return;
+
   if (isTileRequest(url)) {
     event.respondWith(cacheFirst(request, TILE_CACHE));
     return;
