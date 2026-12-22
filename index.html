@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-22 v.0.727';
+    const BUILD_VERSION = '2026-12-22 v.0.728';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -5194,6 +5194,7 @@ function slugify(str) {
       document.getElementById('map-pin-background-opacity-value').value = `${mapPinBackgroundOpacity.value}%`;
       style.setProperty('--map-pin-background-scale', mapPinBackgroundScale.valueAsNumber / 100);
       style.setProperty('--map-cluster-background-scale', mapClusterBackgroundScale.valueAsNumber / 100);
+      if (document.querySelector('.custom-cluster-icon')) scheduleClusterLayout();
       document.getElementById('map-pin-background-scale-value').value = `${mapPinBackgroundScale.value}%`;
       document.getElementById('map-cluster-background-scale-value').value = `${mapClusterBackgroundScale.value}%`;
       document.getElementById('map-pin-scale-value').value = `${mapPinScale.value}%`;
@@ -5544,13 +5545,9 @@ function slugify(str) {
     const PINTEREST_PINS_COLLECTION = 'pinterest_diane_g';
     const MOBILE_CLUSTER_DISABLE_AT_ZOOM = 14;
     const DESKTOP_CLUSTER_DISABLE_PERCENT = 55;
-    const CLUSTER_MIN_MARKERS = 5; // próg pomocniczy dla logiki dużych/łączonych klastrów; małe klastry nadal pokazują licznik
+    let clusterLayoutTimer;
     const CLUSTER_IDLE_REFRESH_DELAY = 80;
     const BIG_CLUSTER_COUNT = 500;
-    const MAX_VISIBLE_CLUSTERS_FOR_OVERLAP_MERGE = 1000;
-    const MAX_CLUSTERS_TO_MERGE_FAST = 500;
-    const CLUSTER_OVERLAP_MERGE_PADDING = 22;
-    const DISABLE_OVERLAP_MERGE = true;
     const ENABLE_PERFORMANCE_DEBUG = true;
     let performanceDebugEnabled = false;
     const performanceDebugStats = {};
@@ -5971,6 +5968,77 @@ function slugify(str) {
       return adaptiveClusteringEnabled ? createClusterPinLayer() : createPlainPinLayer();
     }
 
+    // Promień w pikselach ekranu. Przy zbliżaniu rozdzielamy sąsiednie grupy wcześniej.
+    function getClusterRadius(zoom) {
+      return Math.max(46, Math.min(68, 58 - (zoom - 7) * 3));
+    }
+
+    // Warstwy klastrują się niezależnie. Rozsuwamy tylko ich liczniki,
+    // bez zmiany współrzędnych, liczby punktów ani obszaru przybliżenia.
+    function scheduleClusterLayout() {
+      clearTimeout(clusterLayoutTimer);
+      clusterLayoutTimer = setTimeout(layoutClusterIcons, CLUSTER_IDLE_REFRESH_DELAY);
+    }
+
+    function layoutClusterIcons() {
+      const pane = map?.getPane('markerPane');
+      if (!pane || !pane.querySelector('.custom-cluster-icon')) return;
+      const size = map.getSize();
+      const scale = mapClusterBackgroundScale.valueAsNumber / 100;
+      const pinHalf = 12 * mapPinScale.valueAsNumber / 100;
+      const pinRadius = Math.max(pinHalf, mapPinBackground.checked ? 12 * mapPinBackgroundScale.valueAsNumber / 100 : 0);
+      const items = [];
+      for (const el of pane.querySelectorAll('.custom-cluster-icon, .emoji-marker')) {
+        // Pozycja Leaflet nie zawiera przesunięcia CSS z poprzedniego przebiegu.
+        const point = map.layerPointToContainerPoint(L.DomUtil.getPosition(el));
+        const movable = el.classList.contains('custom-cluster-icon');
+        const x = point.x;
+        const y = movable ? point.y : point.y - pinHalf;
+        const radius = movable ? Math.max(13, (parseFloat(el.style.width) / 2 + 2) * scale) : pinRadius;
+        if (x + radius < 0 || x - radius > size.x || y + radius < 0 || y - radius > size.y) continue;
+        items.push({ el, movable, x, y, radius, dx: 0, dy: 0 });
+      }
+
+      // Porównuj wyłącznie sąsiadów. Limit przesunięcia zapobiega ucieczce
+      // licznika daleko od środka grupy w zatłoczonych miastach.
+      const limit = 22;
+      const cell = Math.ceil((getClusterIconSize(BIG_CLUSTER_COUNT) + 4) * scale + 4);
+      for (let pass = 0; pass < 4; pass++) {
+        const grid = new Map();
+        for (const item of items) {
+          const key = Math.floor((item.x + item.dx) / cell) + ',' + Math.floor((item.y + item.dy) / cell);
+          if (!grid.has(key)) grid.set(key, []);
+          grid.get(key).push(item);
+        }
+        for (const a of items) {
+          if (!a.movable) continue;
+          const cx = Math.floor((a.x + a.dx) / cell);
+          const cy = Math.floor((a.y + a.dy) / cell);
+          for (let i = cx - 1; i <= cx + 1; i++) {
+            for (let j = cy - 1; j <= cy + 1; j++) {
+              for (const b of grid.get(i + ',' + j) || []) {
+                if (a === b) continue;
+                const x = a.x + a.dx - b.x - b.dx;
+                const y = a.y + a.dy - b.y - b.dy;
+                const distance = Math.hypot(x, y);
+                const overlap = a.radius + b.radius + 2 - distance;
+                if (overlap <= 0) continue;
+                const step = overlap * (b.movable ? 0.5 : 1);
+                a.dx += distance ? x / distance * step : step;
+                a.dy += distance ? y / distance * step : 0;
+                const factor = Math.max(1, Math.hypot(a.dx, a.dy) / limit);
+                a.dx /= factor;
+                a.dy /= factor;
+              }
+            }
+          }
+        }
+      }
+      for (const { el, movable, dx, dy } of items) {
+        if (movable) el.style.translate = dx || dy ? `${dx}px ${dy}px` : '';
+      }
+    }
+
     function createClusterPinLayer() {
       const clusterInitStartTs = performance.now();
       if (!L.markerClusterGroup) {
@@ -5987,21 +6055,9 @@ function slugify(str) {
           : Math.ceil(minZoom + zoomRange * ((DESKTOP_CLUSTER_DISABLE_PERCENT - 0.5) / 100));
       }
       let clusterLayer = null;
-      let mergedOverlayLayer = null;
-      const hiddenClusterIds = new Set();
-      const mergedClusterMarkers = [];
-      let isZoomingClusters = false;
       let isClusterZooming = false;
       let clusterZoomStartLevel = null;
-      let refreshClusterRaf = null;
-      let clusterIdleRefreshTimer = null;
       const clusterIconHtmlCache = new Map();
-
-      function clearClusterIdleRefreshTimer() {
-        if (!clusterIdleRefreshTimer) return;
-        clearTimeout(clusterIdleRefreshTimer);
-        clusterIdleRefreshTimer = null;
-      }
 
       function getClusterCacheKey(cluster) {
         if (!cluster) return null;
@@ -6013,170 +6069,9 @@ function slugify(str) {
         return `fallback:${latLng.lat.toFixed(4)}:${latLng.lng.toFixed(4)}:${zoom}`;
       }
 
-      function setClusterMarkerVisibility(cluster, visible) {
-        if (!cluster || !cluster._icon) return;
-        cluster._icon.style.opacity = visible ? '1' : '0';
-        cluster._icon.style.pointerEvents = visible ? 'auto' : 'none';
-      }
-
-      function clearMergedClusterOverlays() {
-        hiddenClusterIds.clear();
-        mergedClusterMarkers.splice(0, mergedClusterMarkers.length);
-        if (mergedOverlayLayer) mergedOverlayLayer.clearLayers();
-      }
-
-
-      function getVisibleTopClusters() {
-        if (!clusterLayer || !clusterLayer._featureGroup || !map) return [];
-        const clusters = [];
-        clusterLayer._featureGroup.eachLayer(layer => {
-          if (layer instanceof L.MarkerCluster && layer._icon) {
-            clusters.push(layer);
-          }
-        });
-        return clusters;
-      }
-
-      function buildStrongOverlapGroups(clusters) {
-        const len = clusters.length;
-        if (len < 2 || len > MAX_VISIBLE_CLUSTERS_FOR_OVERLAP_MERGE) return [];
-
-        const groups = clusters.map(cluster => {
-          const totalChildren = cluster.getChildCount();
-          const point = map.latLngToLayerPoint(cluster.getLatLng());
-          return {
-            clusters: [cluster],
-            totalChildren,
-            point,
-            radius: getClusterIconSize(totalChildren) * 0.5
-          };
-        });
-
-        let merged = true;
-        while (merged) {
-          merged = false;
-
-          for (let i = 0; i < groups.length; i++) {
-            const groupA = groups[i];
-            for (let j = i + 1; j < groups.length; j++) {
-              const groupB = groups[j];
-              const distance = groupA.point.distanceTo(groupB.point);
-              const mergeDistance = groupA.radius + groupB.radius + CLUSTER_OVERLAP_MERGE_PADDING;
-              if (distance >= mergeDistance) continue;
-
-              const totalChildren = groupA.totalChildren + groupB.totalChildren;
-              const weightedX = (groupA.point.x * groupA.totalChildren) + (groupB.point.x * groupB.totalChildren);
-              const weightedY = (groupA.point.y * groupA.totalChildren) + (groupB.point.y * groupB.totalChildren);
-
-              groups[i] = {
-                clusters: groupA.clusters.concat(groupB.clusters),
-                totalChildren,
-                point: L.point(weightedX / totalChildren, weightedY / totalChildren),
-                radius: getClusterIconSize(totalChildren) * 0.5
-              };
-              groups.splice(j, 1);
-              merged = true;
-              break;
-            }
-            if (merged) break;
-          }
-        }
-
-        return groups.filter(group => group.clusters.length > 1);
-      }
-
-      function mergeStronglyOverlappingClusters() {
-        if (DISABLE_OVERLAP_MERGE) {
-          console.log('[cluster-debug] overlap merge disabled');
-          for (const id of hiddenClusterIds) {
-            const cluster = mergedClusterMarkers.find(item => item.id === id)?.cluster;
-            if (cluster) setClusterMarkerVisibility(cluster, true);
-          }
-          clearMergedClusterOverlays();
-          return;
-        }
-        if (!map || !clusterLayer || !clusterLayer._featureGroup) return;
-        if (!mergedOverlayLayer || !map.hasLayer(clusterLayer)) return;
-
-        // Przywróć widoczność klastrów ukrytych podczas poprzedniego przebiegu.
-        for (const id of hiddenClusterIds) {
-          const cluster = mergedClusterMarkers.find(item => item.id === id)?.cluster;
-          if (cluster) setClusterMarkerVisibility(cluster, true);
-        }
-        clearMergedClusterOverlays();
-        if (disableClusteringAtZoom !== null && map.getZoom() >= disableClusteringAtZoom) return;
-
-        const clusters = getVisibleTopClusters();
-        if (clusters.length < 2 || clusters.length > MAX_CLUSTERS_TO_MERGE_FAST) return;
-        const mergedGroups = buildStrongOverlapGroups(clusters);
-        console.log('[clusters] before merge:', clusters.length, 'after merge groups:', mergedGroups.length);
-        if (mergedGroups.length === 0) return;
-
-        for (const group of mergedGroups) {
-          let totalChildren = 0;
-          let weightedX = 0;
-          let weightedY = 0;
-          const markerSet = new Set();
-
-          group.clusters.forEach(cluster => {
-            const count = cluster.getChildCount();
-            const centerPoint = map.latLngToLayerPoint(cluster.getLatLng());
-            totalChildren += count;
-            weightedX += centerPoint.x * count;
-            weightedY += centerPoint.y * count;
-            if (typeof cluster.getAllChildMarkers !== 'function') return;
-            cluster.getAllChildMarkers().forEach(marker => markerSet.add(marker));
-          });
-
-          if (totalChildren < CLUSTER_MIN_MARKERS) continue;
-          const centerPoint = L.point(weightedX / totalChildren, weightedY / totalChildren);
-          const centerLatLng = map.layerPointToLatLng(centerPoint);
-          const size = getClusterIconSize(totalChildren);
-          const icon = L.divIcon({
-            html: `<span>${totalChildren}</span>`,
-            className: 'custom-cluster-icon',
-            iconSize: L.point(size, size)
-          });
-
-          const mergedMarker = L.marker(centerLatLng, { icon, interactive: true });
-          const childMarkers = Array.from(markerSet);
-          mergedMarker.on('click', () => {
-            const bounds = L.latLngBounds(childMarkers.map(marker => marker.getLatLng()));
-            if (bounds.isValid()) map.fitBounds(bounds.pad(0.15));
-          });
-          mergedOverlayLayer.addLayer(mergedMarker);
-
-          group.clusters.forEach(cluster => {
-            const id = L.Util.stamp(cluster);
-            hiddenClusterIds.add(id);
-            mergedClusterMarkers.push({ id, cluster });
-            setClusterMarkerVisibility(cluster, false);
-          });
-        }
-      }
-
-      function refreshClusterVisuals() {
-        if (refreshClusterRaf) cancelAnimationFrame(refreshClusterRaf);
-        refreshClusterRaf = requestAnimationFrame(() => {
-          refreshClusterRaf = null;
-          if (isZoomingClusters) return;
-          mergeStronglyOverlappingClusters();
-        });
-      }
-
-      function scheduleClusterIdleRefresh(reason) {
-        clearClusterIdleRefreshTimer();
-        console.log('[cluster-idle-refresh] scheduled:', reason);
-        clusterIdleRefreshTimer = setTimeout(() => {
-          clusterIdleRefreshTimer = null;
-          console.log('[cluster-idle-refresh] running after idle');
-          refreshClusterVisuals();
-        }, CLUSTER_IDLE_REFRESH_DELAY);
-      }
-
       clusterLayer = L.markerClusterGroup({
         disableClusteringAtZoom,
-        maxClusterRadius: () => 105,
+        maxClusterRadius: getClusterRadius,
         animate: true,
         animateAddingMarkers: true,
         // MarkerCluster's queued batches cannot be cancelled when replacing a layer.
@@ -6198,57 +6093,34 @@ function slugify(str) {
         }
       });
 
-      mergedOverlayLayer = L.layerGroup();
-      const handleMapViewChangeEnd = () => scheduleClusterIdleRefresh('zoomend/moveend/dragend');
-      const handleMapViewStart = () => clearClusterIdleRefreshTimer();
       const handleClusterZoomStart = () => {
-        isZoomingClusters = true;
         isClusterZooming = true;
         clusterZoomStartLevel = map?.getZoom?.() ?? null;
-        clearClusterIdleRefreshTimer();
+        clearTimeout(clusterLayoutTimer);
       };
       const handleClusterZoomEnd = () => {
-        isZoomingClusters = false;
         isClusterZooming = false;
         clusterZoomStartLevel = null;
         clusterIconHtmlCache.clear();
         if (typeof clusterLayer?.refreshClusters === 'function') clusterLayer.refreshClusters();
-        scheduleClusterIdleRefresh('zoomend/moveend/dragend');
+        scheduleClusterLayout();
       };
       clusterLayer.on('add', () => {
-        mergedOverlayLayer.addTo(map);
-        map.on('zoomstart', handleMapViewStart);
-        map.on('movestart', handleMapViewStart);
-        map.on('dragstart', handleMapViewStart);
-        map.on('moveend', handleMapViewChangeEnd);
-        map.on('dragend', handleMapViewChangeEnd);
         map.on('zoomstart', handleClusterZoomStart);
         map.on('zoomend', handleClusterZoomEnd);
-        scheduleClusterIdleRefresh('layer-add');
+        map.on('moveend', scheduleClusterLayout);
+        scheduleClusterLayout();
       });
       clusterLayer.on('remove', () => {
-        isZoomingClusters = false;
         isClusterZooming = false;
         clusterZoomStartLevel = null;
         clusterIconHtmlCache.clear();
-        clearClusterIdleRefreshTimer();
-        if (refreshClusterRaf) {
-          cancelAnimationFrame(refreshClusterRaf);
-          refreshClusterRaf = null;
-        }
-        clearMergedClusterOverlays();
-        mergedOverlayLayer.remove();
-        map.off('zoomstart', handleMapViewStart);
-        map.off('movestart', handleMapViewStart);
-        map.off('dragstart', handleMapViewStart);
-        map.off('moveend', handleMapViewChangeEnd);
-        map.off('dragend', handleMapViewChangeEnd);
         map.off('zoomstart', handleClusterZoomStart);
         map.off('zoomend', handleClusterZoomEnd);
+        map.off('moveend', scheduleClusterLayout);
+        scheduleClusterLayout();
       });
-      clusterLayer.on('animationend', () => scheduleClusterIdleRefresh('animationend'));
-      clusterLayer.on('spiderfied', () => scheduleClusterIdleRefresh('spiderfied'));
-      clusterLayer.on('unspiderfied', () => scheduleClusterIdleRefresh('unspiderfied'));
+      clusterLayer.on('animationend spiderfied unspiderfied', scheduleClusterLayout);
 
       clusterLayer.__adaptiveClusterEnabled = true;
       updatePerformanceDebug('cluster init', performance.now() - clusterInitStartTs);
@@ -17147,7 +17019,7 @@ function getTripPointEmoji(p) {
           layer.fire('animationend');
         }
       });
-      const visibleClusters = document.querySelectorAll('.leaflet-marker-pane .marker-cluster').length;
+      const visibleClusters = document.querySelectorAll('.leaflet-marker-pane .custom-cluster-icon').length;
       const renderedMarkers = getAttachedMarkerCount();
       console.log('[viewport-render:diagnostics]', {
         totalPins: wszystkiePinezki.length,
