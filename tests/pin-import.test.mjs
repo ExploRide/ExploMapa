@@ -187,7 +187,7 @@ test('reads the supplied Takeout export when PIN_IMPORT_TEST_CSV is set', {
 });
 
 test('worker checks the origin, UID, input and request quota before geocoding', async t => {
-  const origin = 'https://exploride.github.io';
+  const origin = 'https://mapa.exploride.pl';
   let allowed = true;
   let quota = true;
   let upstream = 0;
@@ -217,6 +217,11 @@ test('worker checks the origin, UID, input and request quota before geocoding', 
     method: 'POST', headers: { Origin: origin, Authorization: 'Bearer a.b.c', ...options },
     body: JSON.stringify(payload)
   }), env);
+  const preflight = await worker.fetch(new Request('https://import.example.com', {
+    method: 'OPTIONS', headers: { Origin: origin }
+  }), env);
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), origin);
   assert.equal((await request({}, { Origin: 'https://elsewhere.example.com' })).status, 403);
   assert.equal((await request({}, { Authorization: '' })).status, 401);
   allowed = false;

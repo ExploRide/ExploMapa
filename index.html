@@ -4,20 +4,20 @@
   <meta charset="UTF-8" />
   <title>ExploMapa</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <link rel="manifest" href="/ExploMapa/manifest.json" />
+  <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#000000" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-22 v.0.731';
+    const BUILD_VERSION = '2026-12-22 v.0.732';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
   <link rel="stylesheet" href="style.css?v=2026-07-05-v0.673" />
-  <link rel="icon" type="image/png" sizes="1080x1080" href="/ExploMapa/fav1080.png">
-<link rel="apple-touch-icon" sizes="1080x1080" href="/ExploMapa/fav1080.png">
+  <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
+<link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
   <script src="https://cdn.jsdelivr.net/npm/twemoji@14.0.2/dist/twemoji.min.js" crossorigin="anonymous"></script>
   <style>
@@ -4590,9 +4590,9 @@ body.mobile-layout #mapSaveToast {
       });
 
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register(`/ExploMapa/service-worker.js?v=${encodeURIComponent(BUILD_VERSION)}`)
+        navigator.serviceWorker.register(`./service-worker.js?v=${encodeURIComponent(BUILD_VERSION)}`)
           .then((registration) => {
-            console.log('Service worker registered: /ExploMapa/service-worker.js');
+            console.log('Service worker registered: ./service-worker.js');
 
             const promoteWaitingWorker = () => {
               if (registration.waiting) {

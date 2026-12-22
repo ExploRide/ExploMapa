@@ -3,7 +3,7 @@ main = "worker.mjs"
 compatibility_date = "2026-11-23"
 
 [vars]
-APP_ORIGIN = "https://exploride.github.io"
+APP_ORIGIN = "https://mapa.exploride.pl"
 WIKIDATA_USER_AGENT = "ExploMapa/1.0 (https://github.com/ExploRide/ExploMapa)"
 
 [[ratelimits]]

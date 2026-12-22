@@ -13,15 +13,15 @@ const tileCacheStats = {
 };
 
 const APP_SHELL = [
-  '/ExploMapa/',
-  '/ExploMapa/index.html',
-  '/ExploMapa/style.css',
-  '/ExploMapa/offline-uploads.js',
-  '/ExploMapa/pin-import.js',
-  '/ExploMapa/firestore-setup.js',
-  '/ExploMapa/leaflet-tilelayer-wmts.js',
-  '/ExploMapa/manifest.json',
-  '/ExploMapa/fav1080.png',
+  './',
+  './index.html',
+  './style.css?v=2026-07-05-v0.673',
+  './offline-uploads.js?v=2026-05-26-savefix-1',
+  './pin-import.js?v=2026-11-23-0693',
+  './firestore-setup.js?v=2026-05-26-savefix-1',
+  './leaflet-tilelayer-wmts.js?v=2026-11-24',
+  './manifest.json',
+  './fav1080.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
   'https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css',
@@ -30,10 +30,10 @@ const APP_SHELL = [
   'https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css',
   'https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js',
   'https://cdn.jsdelivr.net/npm/twemoji@14.0.2/dist/twemoji.min.js',
-  'https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js',
-  'https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js',
-  'https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js',
-  'https://www.gstatic.com/firebasejs/8.10.1/firebase-storage.js'
+  'https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js',
+  'https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js',
+  'https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore-compat.js',
+  'https://www.gstatic.com/firebasejs/9.22.1/firebase-storage-compat.js'
 ];
 
 self.addEventListener('install', event => {
@@ -55,6 +55,7 @@ self.addEventListener('activate', event => {
     const keys = await caches.keys();
     await Promise.all(
       keys
+        .filter(k => /^(exploride-|explomapa-tiles-|explomapa-runtime-)/.test(k))
         .filter(k => ![CACHE_NAME, TILE_CACHE, RUNTIME_CACHE, GEOPORTAL_TILE_CACHE].includes(k))
         .map(k => caches.delete(k))
     );
@@ -92,7 +93,9 @@ function isNavigationRequest(request) {
 }
 
 function isIndexRequest(url) {
-  return url.pathname === '/ExploMapa/' || url.pathname === '/ExploMapa/index.html';
+  const base = new URL(self.registration.scope);
+  return url.origin === base.origin &&
+    (url.pathname === base.pathname || url.pathname === base.pathname + 'index.html');
 }
 
 function isStaticCacheFirstAsset(request, url) {
@@ -123,12 +126,12 @@ async function networkFirstForNavigation(request) {
   const cache = await caches.open(CACHE_NAME);
   try {
     const fresh = await fetch(request);
-    cache.put(request, fresh.clone());
+    if (fresh.ok && !fresh.redirected) cache.put(request, fresh.clone());
     return fresh;
   } catch (error) {
     const cached = await cache.match(request);
     if (cached) return cached;
-    return cache.match('/ExploMapa/index.html');
+    return cache.match('./index.html');
   }
 }
 
@@ -207,10 +210,16 @@ async function staleWhileRevalidate(request) {
 
   const networkPromise = fetch(request)
     .then(response => {
-      cache.put(request, response.clone());
+      if (response.ok || response.type === "opaque") cache.put(request, response.clone());
       return response;
     })
-    .catch(() => cached);
+    .catch(async error => {
+      if (cached) return cached;
+      const shell = await caches.open(CACHE_NAME);
+      const fallback = await shell.match(request);
+      if (fallback) return fallback;
+      throw error;
+    });
 
   return cached || networkPromise;
 }
@@ -235,7 +244,9 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  if (isNavigationRequest(request) || isIndexRequest(url)) {
+  if (isNavigationRequest(request) && !isIndexRequest(url)) return;
+
+  if (isIndexRequest(url)) {
     event.respondWith(networkFirstForNavigation(request));
     return;
   }
