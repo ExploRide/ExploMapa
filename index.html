@@ -11,11 +11,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-22 v.0.732';
+    const BUILD_VERSION = '2026-12-22 v.0.733';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-07-05-v0.673" />
+  <link rel="stylesheet" href="style.css?v=2026-12-22-v0.733" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
@@ -1561,7 +1561,7 @@ body.trip-planner-mode .trip-mode-toggle { display:flex !important; }
 .trip-select-row { display:flex; gap:6px; margin-bottom:8px; }
 .trip-planner-toggle-row, .main-pins-toggle-row { /*margin-top:8px; padding-top:8px; */border-top:1px solid var(--ui-border); }
 .main-pins-toggle-row { display:flex; gap:4px; align-items:center; }
-#tripPinsVisibilityToggle, #mainPinsVisibilityToggle { width:100%; background:#1d2028; color:#eee; border:1px solid var(--ui-border); border-radius:var(--ui-radius-sm); font-size:12px; padding:6px; cursor:pointer; }
+#tripPinsVisibilityToggle, #mainPinsVisibilityToggle, #collapseAllLayers { width:100%; background:#1d2028; color:#eee; border:1px solid var(--ui-border); border-radius:var(--ui-radius-sm); font-size:12px; padding:6px; cursor:pointer; }
 .main-pins-toggle-row #collapseAllLayers,
 .main-pins-toggle-row #mainPinsVisibilityToggle { flex:1 1 0; min-width:0; width:auto; font-size:11px; line-height:1.1; padding:6px 4px; white-space:nowrap; }
 #tripActiveBox { border-top:1px solid var(--ui-border); margin-top:8px; padding-top:8px; max-height:min(68vh, calc(100dvh - 180px)); overflow-y:auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
@@ -3658,7 +3658,7 @@ body.mobile-layout #mapSaveToast {
         <input type="text" id="kmlImportLayerName">
         <label for="kmlImportCategory">Kategoria nowej warstwy</label>
         <select id="kmlImportCategory">
-          <option value="TURYSTYCZNE">TURYSTYCZNE</option>
+          <option value="TURYSTYCZNE">TURYSTYKA</option>
           <option value="URBEX">URBEX</option>
         </select>
       </div>
@@ -3818,7 +3818,7 @@ body.mobile-layout #mapSaveToast {
               </svg>
             </span>
           </label>
-          <label><input type="radio" name="mainCategoryFilter" value="TURYSTYCZNE"><span>TURYSTYCZNE</span></label>
+          <label><input type="radio" name="mainCategoryFilter" value="TURYSTYCZNE"><span>TURYSTYKA</span></label>
         </div>
         <div class="main-pins-toggle-row">
           <button id="collapseAllLayers" type="button">Rozwiń</button>
@@ -3851,7 +3851,7 @@ body.mobile-layout #mapSaveToast {
     <select id="bulkMainCategoryInput" style="width: 100%">
       <option value="">— Bez zmiany kategorii głównej —</option>
       <option value="URBEX">URBEX</option>
-      <option value="TURYSTYCZNE">TURYSTYCZNE</option>
+      <option value="TURYSTYCZNE">TURYSTYKA</option>
     </select>
     <input type="text" id="bulkCategoryInput" placeholder="Wybierz podkategorię" style="width: 100%">
     <input type="text" id="bulkEmojiInput" placeholder="Emoji (opcjonalnie)" style="width: 100%">
@@ -4120,7 +4120,7 @@ body.mobile-layout #mapSaveToast {
     <select id="layerEditMainCategory" style="width:100%">
       <option value="">— Bez zmian —</option>
       <option value="URBEX">URBEX</option>
-      <option value="TURYSTYCZNE">TURYSTYCZNE</option>
+      <option value="TURYSTYCZNE">TURYSTYKA</option>
     </select><br>
     <div id="layerEditDefaultVisibility">
       <div>Domyślna widoczność:</div>
@@ -5780,7 +5780,11 @@ function slugify(str) {
     let sortMode = 'dateDesc';
     const categories = new Set();
     const MAIN_CATEGORY_URBEX = 'URBEX';
+    // Zachowaj identyfikator używany w Firestore i kluczach warstw.
     const MAIN_CATEGORY_TURYSTYCZNE = 'TURYSTYCZNE';
+    function mainCategoryLabel(main) {
+      return main === MAIN_CATEGORY_TURYSTYCZNE ? 'TURYSTYKA' : MAIN_CATEGORY_URBEX;
+    }
     const MAIN_CATEGORY_OPTIONS = [MAIN_CATEGORY_URBEX, MAIN_CATEGORY_TURYSTYCZNE];
     const categoriesByMain = {
       [MAIN_CATEGORY_URBEX]: new Set(),
@@ -7126,7 +7130,7 @@ function slugify(str) {
         const layers = Object.keys(warstwy).filter(key => !warstwy[key].temporary);
         layers.sort((a, b) => getLayerDisplayName(a).localeCompare(getLayerDisplayName(b), 'pl'));
         layerSelect.replaceChildren(new Option('Nowa warstwa', ''), ...layers.map(key =>
-          new Option(`${getLayerDisplayName(key)} (${getLayerMainCategory(key)})`, key)
+          new Option(`${getLayerDisplayName(key)} (${mainCategoryLabel(getLayerMainCategory(key))})`, key)
         ));
         updateDestination();
         refreshCacheCount();
@@ -7394,7 +7398,7 @@ function slugify(str) {
           // Newly created layer becomes available for the next batch.
           refreshImportUi(() => {
             if (![...layerSelect.options].some(option => option.value === layerKey)) {
-              layerSelect.add(new Option(`${getLayerDisplayName(layerKey)} (${getLayerMainCategory(layerKey)})`, layerKey));
+              layerSelect.add(new Option(`${getLayerDisplayName(layerKey)} (${mainCategoryLabel(getLayerMainCategory(layerKey))})`, layerKey));
             }
             // Default to creating a fresh destination after each batch,
             // while retaining access to the just-created layer in the dropdown.
@@ -8816,7 +8820,7 @@ function emojiHtml(str, hue = 0) {
           <summary>Szczegóły <span class="popup-details-count">8</span></summary>
           <div class="popup-details-body">
             <div class="popup-info-item">Warstwa: ${layerLabel}</div>
-            <div class="popup-info-item">Kategoria główna: ${getPinMainCategory(p)}</div>
+            <div class="popup-info-item">Kategoria główna: ${mainCategoryLabel(getPinMainCategory(p))}</div>
             <div class="popup-info-item">Podkategoria: ${p.kategoria || '—'}</div>
             <div class="popup-info-item">Od kogo: ${p.odKogo || '—'}</div>
             <div class="popup-info-item">Data dodania: ${formatDate(p.dataDodania)}</div>
@@ -12584,7 +12588,7 @@ function zaladujPinezkiZFirestore() {
             <select id="ekategoriaGlowna">
               ${buildInlineSelectOptions([
                 { value: MAIN_CATEGORY_URBEX, label: MAIN_CATEGORY_URBEX },
-                { value: MAIN_CATEGORY_TURYSTYCZNE, label: MAIN_CATEGORY_TURYSTYCZNE }
+                { value: MAIN_CATEGORY_TURYSTYCZNE, label: mainCategoryLabel(MAIN_CATEGORY_TURYSTYCZNE) }
               ], getPinMainCategory(p))}
             </select>
           </span>
@@ -12968,7 +12972,7 @@ function zaladujPinezkiZFirestore() {
           <span class="inline-labeled-input" data-label="Kategoria główna">
             <select id="kategoriaGlownaNew">
               <option value="URBEX">URBEX</option>
-              <option value="TURYSTYCZNE">TURYSTYCZNE</option>
+              <option value="TURYSTYCZNE">TURYSTYKA</option>
             </select>
           </span>
         </div>
@@ -14391,7 +14395,7 @@ function zaladujPinezkiZFirestore() {
         }
       }, 'Edytowano warstwę ' + newState.name);
       if (changedMainCategoryCount > 0) {
-        showToast(`Ustawiono kategorię główną ${newMainCategory} dla ${changedMainCategoryCount} pinezek.`);
+        showToast(`Ustawiono kategorię główną ${mainCategoryLabel(newMainCategory)} dla ${changedMainCategoryCount} pinezek.`);
       }
     }
 
@@ -16707,7 +16711,7 @@ function getTripPointEmoji(p) {
         renderMainSection(main, '');
       } else {
         renderMainSection(MAIN_CATEGORY_URBEX, 'Kategorie URBEX');
-        renderMainSection(MAIN_CATEGORY_TURYSTYCZNE, 'Kategorie TURYSTYCZNE');
+        renderMainSection(MAIN_CATEGORY_TURYSTYCZNE, 'Kategorie TURYSTYKA');
       }
     }
 
@@ -17137,7 +17141,7 @@ function getTripPointEmoji(p) {
       }, {});
       const visibleLayerSections = MAIN_CATEGORY_OPTIONS
         .filter(main => selectedMainCategories.has(main))
-        .map(main => ({ title: `${main}:`, layers: layersByMainCategory[main] || [] }));
+        .map(main => ({ main, title: mainCategoryLabel(main), layers: layersByMainCategory[main] || [] }));
       const totalPinsCount = regularLayers.reduce((sum, name) => sum + (warstwy[name]?.lista?.length || 0), 0);
       if (pinTotalCounter) {
         pinTotalCounter.textContent = `Liczba miejsc: ${totalPinsCount}`;
@@ -17387,22 +17391,22 @@ function getTripPointEmoji(p) {
         const heading = document.createElement('div');
         heading.className = 'layer-category-heading';
         const headingLabel = document.createElement('span');
-        headingLabel.textContent = section.title;
+        headingLabel.textContent = section.title + ':';
         const addCategoryLayerBtn = document.createElement('button');
         addCategoryLayerBtn.type = 'button';
         addCategoryLayerBtn.className = 'layer-category-add-btn';
         addCategoryLayerBtn.textContent = '+';
-        addCategoryLayerBtn.setAttribute('aria-label', `Dodaj warstwę w kategorii ${section.title.replace(':', '')}`);
+        addCategoryLayerBtn.setAttribute('aria-label', `Dodaj warstwę w kategorii ${section.title}`);
         addCategoryLayerBtn.addEventListener('click', (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
-          showNewLayerControls(section.title.replace(':', ''));
+          showNewLayerControls(section.main);
         });
         heading.appendChild(headingLabel);
         heading.appendChild(addCategoryLayerBtn);
         lista.appendChild(heading);
         section.layers.forEach((nazwa, idx) => renderLayer(nazwa, idx, section.layers));
-        if (pendingNewLayerMainCategory === section.title.replace(':', '')) {
+        if (pendingNewLayerMainCategory === section.main) {
           const row = document.createElement('div');
           row.className = 'new-layer-inline-row';
           row.dataset.mainCategory = pendingNewLayerMainCategory;
@@ -19046,7 +19050,7 @@ function confirmLayerDelete() {
       <input type="text" id="mobilePinFrom" placeholder="" style="width: 100%">
       <select id="mobilePinMainCategory" style="width: 100%">
         <option value="URBEX">URBEX</option>
-        <option value="TURYSTYCZNE">TURYSTYCZNE</option>
+        <option value="TURYSTYCZNE">TURYSTYKA</option>
       </select>
       <input type="text" id="mobilePinLayer" placeholder="" style="width: 100%">
       <input type="text" id="mobilePinCategory" placeholder="" style="width: 100%">
