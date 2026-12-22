@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-11-24 v.0.726';
+    const BUILD_VERSION = '2026-12-22 v.0.727';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -4633,10 +4633,15 @@ body.mobile-layout #mapSaveToast {
         const nb = parseInt(String(b.id).replace('emoji', '')) || 0;
         return na - nb;
       });
+      const previousUrls = { ...emojiMap };
       emojiList.length = 0;
       Object.keys(emojiMap).forEach(k => delete emojiMap[k]);
       docs.forEach(e => { emojiList.push(e); emojiMap[e.id] = e.url; });
       if (emojiListResolver) { emojiListResolver(); emojiListResolver = null; }
+      // Firestore może najpierw zwrócić niepełny katalog z pamięci lokalnej.
+      const ids = new Set([...Object.keys(previousUrls), ...Object.keys(emojiMap)]);
+      const changed = new Set([...ids].filter(id => previousUrls[id] !== emojiMap[id]));
+      if (changed.size) refreshRenderedPinEmojis(changed);
       notifyEmojiListUpdated();
     }, err => {
       console.error('❌ Błąd pobierania emoji-list:', err);
@@ -4648,6 +4653,11 @@ body.mobile-layout #mapSaveToast {
       if (val === DEFAULT_EMOJI_ID) return DEFAULT_EMOJI_URL;
       if (LEGACY_DEFAULT_EMOJI_URLS.has(String(val).trim())) return DEFAULT_EMOJI_URL;
       return emojiMap[val] || val;
+    }
+
+    function resolveDisplayEmoji(val) {
+      const resolved = resolveEmoji(val);
+      return /^emoji\d+$/i.test(resolved) ? DEFAULT_EMOJI_URL : resolved;
     }
 
     function normalizePinEmojiValue(value) {
@@ -4669,6 +4679,22 @@ body.mobile-layout #mapSaveToast {
       const layerEmoji = layerName && warstwy[layerName] ? warstwy[layerName].emoji : '';
       if (layerEmoji) return layerEmoji;
       return pin.noweEmoji !== undefined ? pin.noweEmoji : pin.emoji;
+    }
+
+    function refreshRenderedPinEmojis(changed) {
+      for (const [layerName, layer] of Object.entries(warstwy)) {
+        if (layer.temporary) continue;
+        for (const pin of layer.lista || []) {
+          if (!pin.marker && !pin.el?.isConnected) continue;
+          const emoji = sidebarEmojiForPin(pin, layerName);
+          if (!changed.has(emoji)) continue;
+          if (pin.marker) {
+            pin.marker.setIcon(createEmojiIcon(emoji, pin.warstwaId, 32, pin));
+          }
+          const base = pin.el?.querySelector('.pin-list-emoji-base');
+          if (base) base.innerHTML = emojiHtml(emoji, getPinEmojiHue(pin));
+        }
+      }
     }
 
     function normalizeEmojiHue(value) {
@@ -5618,6 +5644,13 @@ function slugify(str) {
       performanceDebugOverlay.style.top = `${Math.max(0, Math.min(top, window.innerHeight - height))}px`;
       performanceDebugOverlay.style.right = 'auto';
       performanceDebugOverlay.style.bottom = 'auto';
+    }
+
+    function syncPerformanceDebugToggleUi() {
+      const button = document.getElementById('performanceDebugToggleBtn');
+      if (!button) return;
+      button.textContent = `Debug wydajności: ${performanceDebugEnabled ? 'ON' : 'OFF'}`;
+      button.setAttribute('aria-pressed', String(performanceDebugEnabled));
     }
 
     function setPerformanceDebugOverlayEnabled(nextEnabled) {
@@ -7858,7 +7891,7 @@ if (pinBtn) pinBtn.addEventListener("click", () => selectTool("pin"));
         : warstwaId && warstwaId === movingLayerId ? 'blue' : '';
       const resolvedEmoji = dotColor
         ? `https://maps.gstatic.com/mapfiles/ms2/micons/${dotColor}-dot.png`
-        : resolveEmoji(emojiOrUrl);
+        : resolveDisplayEmoji(emojiOrUrl);
       const isUrl = resolvedEmoji && resolvedEmoji.startsWith('http');
       const overlay = dotColor ? '' : pinStatusOverlayHtml(status, warstwaId, { checkSize: 12 });
       const hueAttr = dotColor ? '' : emojiHueStyle(getPinEmojiHue(status));
@@ -7880,7 +7913,7 @@ if (pinBtn) pinBtn.addEventListener("click", () => selectTool("pin"));
 
 function emojiHtml(str, hue = 0) {
   if (!str) return '';
-  const url = resolveEmoji(str);
+  const url = resolveDisplayEmoji(str);
   const hueAttr = emojiHueStyle(hue);
   if (url.startsWith('http')) {
     return `<span class="hidden-text">${str} </span><img src="${url}" class="emoji-inline"${hueAttr}>`;
@@ -11139,10 +11172,6 @@ function emojiHtml(str, hue = 0) {
         }
         throw lastError || new Error('All Overpass endpoints failed');
       }
-      function openNewPinPopupWithDefaults(latlng, defaults = {}) {
-        window.__osmPrefillNewPin = { latlng, defaults };
-        return openNewPinPopup(latlng);
-      }
       function renderOsmOverlay(data) {
         osmOverlayLayer.clearLayers();
         const elements = Array.isArray(data?.elements) ? data.elements : [];
@@ -11203,7 +11232,7 @@ function emojiHtml(str, hue = 0) {
             }
             if (!btn) return;
             btn.addEventListener('click', () => {
-              openNewPinPopupWithDefaults(L.latLng(first.lat, first.lng), { nazwa: first.name, opis: `Źródło: OpenStreetMap\nTyp: ${first.typeLabel}`, warstwa: 'OSM import' });
+              openNewPinPopup(L.latLng(first.lat, first.lng), { nazwa: first.name, opis: `Źródło: OpenStreetMap\nTyp: ${first.typeLabel}`, warstwa: 'OSM import' });
               map.closePopup();
             }, { once: true });
           });
@@ -12096,22 +12125,11 @@ function zaladujPinezkiZFirestore() {
         }
       }
     }
-    setMainLoadingProgress(98);
+    setMainLoadingProgress(96);
+    await waitForFirestoreProgressPaint();
     pinsFirestoreLoaded = true;
-    console.log('[pins:load] fetched pins total', wszystkiePinezki.length, getMapDiagnosticsSnapshot());
-    updateAdaptiveClusteringMode('after-firestore-normalize');
-    Object.entries(warstwy).forEach(([layerName, layerData]) => {
-      if (!layerData || !layerData.layer) return;
-      const isLayerVisible = layerData.visible !== false;
-      if (isLayerVisible) {
-        if (!map.hasLayer(layerData.layer) && typeof layerData.layer.addTo === 'function') {
-          layerData.layer.addTo(map);
-        }
-      } else if (map.hasLayer(layerData.layer)) {
-        map.removeLayer(layerData.layer);
-      }
-      console.log(`[lazy-markers:layer-state-after-data] layer=${layerName} pins=${layerData.lista?.length || 0} visible=${isLayerVisible} mapHasLayer=${map.hasLayer(layerData.layer)}`);
-    });
+    // Warstwy bez zapisanego stanu były domyślnie dodawane do mapy.
+    for (const layerData of Object.values(warstwy)) layerData.visible ??= true;
     updatePerformanceDebug('marker batch creation total', performance.now() - createMarkersStartTs);
     updatePerformanceCounters({
       totalPins: wszystkiePinezki.length,
@@ -12126,20 +12144,20 @@ function zaladujPinezkiZFirestore() {
     updateCategoryFilter();
     updateStatusFilter();
     refreshCountriesFromPins();
+    setMainLoadingProgress(98);
+    await waitForFirestoreProgressPaint();
     generujListeWarstw({ deferMarkerVisibilityUpdate: true });
+
+    // Po przywróceniu widoczności warstw wystarczy jeden render całego widoku.
+    for (const layerData of Object.values(warstwy)) {
+      if (!layerData?.layer) continue;
+      const visible = layerData.visible !== false &&
+        !(hideMainPinsInTripMode && isOfficialPinsLayer(layerData));
+      const attached = map.hasLayer(layerData.layer);
+      if (visible && !attached) layerData.layer.addTo(map);
+      if (!visible && attached) map.removeLayer(layerData.layer);
+    }
     triggerMarkerRender('after-firestore-load');
-    let reappliedVisibleLayers = 0;
-    Object.entries(warstwy).forEach(([layerName, layerData]) => {
-      if (!layerData || layerData.visible === false) return;
-      if (setLayerVisible(layerName, true, {
-        force: true,
-        persist: false,
-        source: 'after-load-pins'
-      })) {
-        reappliedVisibleLayers++;
-      }
-    });
-    console.log('[after-load-pins] re-applied visible layers:', reappliedVisibleLayers);
     setMainLoadingProgress(100);
     updatePerformanceDebug('first usable map time', performance.now() - mapLoadStartTs);
   })
@@ -13088,7 +13106,7 @@ function zaladujPinezkiZFirestore() {
         <button id="cancelNew" type="button" class="edit-popup-delete-btn edit-popup-cancel-btn">Anuluj</button>`;
     }
 
-    async function openNewPinPopup(latlng) {
+    async function openNewPinPopup(latlng, prefill = null) {
       await emojiListReady;
       const defaultEmoji = DEFAULT_EMOJI_ID;
       const marker = L.marker(latlng, {icon: createEmojiIcon(defaultEmoji, null, 24)}).addTo(map);
@@ -13214,13 +13232,11 @@ function zaladujPinezkiZFirestore() {
       setupInlineFieldLabel(container.querySelector('#warstwaNew'), 'Warstwa');
       setupInlineFieldLabel(container.querySelector('#statusNew'), 'Status');
       setupTrudnoscInput(container.querySelector('#trudnoscNew'), container.querySelector('#trudnoscNewLabel'));
-      const osmPrefill = window.__osmPrefillNewPin && window.__osmPrefillNewPin.defaults ? window.__osmPrefillNewPin.defaults : null;
-      if (osmPrefill) {
-        if (osmPrefill.nazwa) container.querySelector('#nazwaNew').value = osmPrefill.nazwa;
-        if (osmPrefill.opis) container.querySelector('#opisNew').value = osmPrefill.opis;
-        if (osmPrefill.warstwa) container.querySelector('#warstwaNew').value = osmPrefill.warstwa;
-        if (osmPrefill.emoji) { tempPin.noweEmoji = osmPrefill.emoji; tempPin.emojiDefault = false; tempPin._emojiImplicitDefault = false; marker.setIcon(createEmojiIcon(osmPrefill.emoji, null, 24)); }
-        window.__osmPrefillNewPin = null;
+      if (prefill) {
+        if (prefill.nazwa) container.querySelector('#nazwaNew').value = prefill.nazwa;
+        if (prefill.opis) container.querySelector('#opisNew').value = prefill.opis;
+        if (prefill.warstwa) container.querySelector('#warstwaNew').value = prefill.warstwa;
+        if (prefill.emoji) { tempPin.noweEmoji = prefill.emoji; tempPin.emojiDefault = false; tempPin._emojiImplicitDefault = false; marker.setIcon(createEmojiIcon(prefill.emoji, null, 24)); }
       }
 
       if (useMobilePinForm) {
@@ -14780,7 +14796,9 @@ function showRoutePopup(pinId, tr, latlng) {
           <button class="popup-route-btn" id="addSearchToTripBtn"><span class="popup-action-svg" style="--popup-icon-url: url('icons/backpack.svg')" aria-hidden="true"></span><span>+ Do tripa</span></button>
         </div>`;
       searchMarker.bindPopup(container).openPopup();
-      container.querySelector('#addSearchPin').addEventListener('click', () => {
+      container.querySelector('#addSearchPin').addEventListener('click', event => {
+        event.stopPropagation();
+        searchMarker?.closePopup();
         if (searchLayer) {
           map.removeLayer(searchLayer.layer);
           delete warstwy['wyszukane'];
@@ -14788,7 +14806,7 @@ function showRoutePopup(pinId, tr, latlng) {
           searchMarker = null;
           generujListeWarstw();
         }
-        openNewPinPopupWithDefaults(latlng, { nazwa: label });
+        openNewPinPopup(latlng, { nazwa: label });
       });
       const routeBtn = container.querySelector('#routeSearchBtn');
       if (routeBtn) {
@@ -17011,7 +17029,6 @@ function getTripPointEmoji(p) {
       attachMarkerLongPress(marker, pin);
       attachHighlight(marker, pin.el || null);
       pin.marker = marker;
-      updatePerformanceCounters({ createdMarkers: getCreatedMarkerCount() });
       return marker;
     }
 
@@ -17156,11 +17173,8 @@ function getTripPointEmoji(p) {
     function ensureLayerMarkersCreated(layerName) {
       const layerData = warstwy[layerName];
       if (!layerData || !Array.isArray(layerData.lista) || !layerData.layer) return 0;
-      const before = getCreatedMarkerCount();
       scheduleMarkerVisibilityUpdate();
-      const created = getCreatedMarkerCount() - before;
-      console.log('[ensure-layer-markers]', layerName, 'lazy scheduled; created synchronously:', created, 'total data pins:', layerData.lista.length);
-      return created;
+      return 0;
     }
 
     function setLayerVisible(layerName, visible, options = {}) {
@@ -18012,13 +18026,9 @@ function getTripPointEmoji(p) {
       });
     }
 
-    function syncPerformanceDebugToggleUi() {
-      const button = document.getElementById('performanceDebugToggleBtn');
-      if (!button) return;
-      button.textContent = `Debug wydajności: ${performanceDebugEnabled ? 'ON' : 'OFF'}`;
-      button.setAttribute('aria-pressed', String(performanceDebugEnabled));
-    }
     document.getElementById('performanceDebugToggleBtn')?.addEventListener('click', () => {
+      specialMenuContent.classList.remove('open');
+      specialMenuToggle.setAttribute('aria-expanded', 'false');
       setPerformanceDebugOverlayEnabled(!performanceDebugEnabled);
     });
 
