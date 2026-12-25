@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-25 v.0.736';
+    const BUILD_VERSION = '2026-12-25 v.0.737';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -9790,6 +9790,66 @@ function emojiHtml(str, hue = 0) {
         });
       }
 
+      // Geoportal can return an entirely white JPEG with HTTP 200.
+      function isWhiteOrtho(tile) {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 16;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(tile, 0, 0, 16, 16);
+        return ctx.getImageData(0, 0, 16, 16).data.every(value => value === 255);
+      }
+
+      function monitorOrtho(layer, fallback) {
+        const pending = new WeakMap();
+        layer.on('tileunload tileabort', ({ tile }) => pending.get(tile)?.());
+        layer.createTile = function(coords, done) {
+          const tile = document.createElement('img');
+          tile.alt = '';
+          tile.crossOrigin = 'anonymous';
+          const url = this.getTileUrl(coords);
+          let timer;
+          let attempt = 0;
+          function stop() {
+            clearTimeout(timer);
+            pending.delete(tile);
+            tile.removeEventListener('load', loaded);
+            tile.removeEventListener('error', retry);
+          }
+          function request() {
+            if (attempt === 2 && fallback) {
+              tile.dataset.orthoFallback = 'true';
+              tile.src = fallback.getTileUrl(coords);
+            } else {
+              // Request a fresh rendering of the same bounds, bypassing cached blanks.
+              const size = layer.getTileSize().x + attempt;
+              tile.src = url.replace(/(WIDTH|HEIGHT)=\d+/g, '$1=' + size);
+            }
+          }
+          function retry() {
+            tile.style.visibility = 'hidden';
+            if (++attempt <= 2) {
+              timer = setTimeout(request, 300 * attempt + Math.random() * 300);
+              return;
+            }
+            stop();
+            tile.dataset.orthoFailed = 'true';
+            done(new Error('Brak obrazu Geoportalu'), tile);
+          }
+          pending.set(tile, stop);
+          function loaded() {
+            if (!url.startsWith('data:') && isWhiteOrtho(tile)) return retry();
+            stop();
+            tile.style.visibility = '';
+            done(null, tile);
+          }
+          tile.addEventListener('load', loaded);
+          tile.addEventListener('error', retry);
+          request();
+          return tile;
+        };
+        return layer;
+      }
+
       function wmsLayer(url, layerName = 'Raster', options = {}) {
         return L.tileLayer.wms(url, {
           layers: layerName,
@@ -10291,11 +10351,16 @@ function emojiHtml(str, hue = 0) {
       const trueOrthoMinZoom = 15;
       function detailedOrtho(url, layerName, trueOrtho = false) {
         const minZoom = trueOrtho ? trueOrthoMinZoom : archiveMinZoom;
-        const detail = wmsLayer(url, layerName, trueOrtho ? { format: 'image/png', transparent: true } : {});
-        const overview = wmsLayer(WMS_STD_URL, 'Raster', trueOrtho ? {} : { maxZoom: minZoom - 1 });
+        const detail = monitorOrtho(wmsLayer(url, layerName, { tileSize: 512,
+          ...(trueOrtho ? { format: 'image/png', transparent: true } : {}) }));
+        const overview = wmtsLayer(WMTS_STD_URL);
+        if (!trueOrtho) overview.options.maxZoom = minZoom - 1;
+        detail.overview = overview;
         const getTileUrl = detail.getTileUrl;
         detail.getTileUrl = function(coords) {
-          return coords.z < minZoom ? L.Util.emptyImageUrl : getTileUrl.call(this, coords);
+          // Leaflet ignores completion for its own emptyImageUrl (aborted tiles).
+          return coords.z < minZoom ? 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+            : getTileUrl.call(this, coords);
         };
         detail.on('add', () => overview.addTo(map).bringToBack());
         detail.on('remove', () => overview.remove());
@@ -10311,8 +10376,8 @@ function emojiHtml(str, hue = 0) {
         'otm-trails': { create: () => baseOpenTopoPlusTrails.base },
         osm: { create: () => osm },
         'orto-wmts-std': { create: () => wmtsLayer(WMTS_STD_URL), fallback: 'orto-wms-std' },
-        'orto-wms-std': { create: () => wmsLayer(WMS_STD_URL), fallback: 'orto-wmts-std' },
-        'orto-wms-hi': { create: () => wmsLayer(WMS_HI_URL) },
+        'orto-wms-std': { create: () => monitorOrtho(wmsLayer(WMS_STD_URL), wmtsLayer(WMTS_STD_URL)), fallback: 'orto-wmts-std' },
+        'orto-wms-hi': { create: () => monitorOrtho(wmsLayer(WMS_HI_URL), wmtsLayer(WMTS_STD_URL)) },
         'orto-wms-std-time': { create: () => detailedOrtho(WMS_STD_TIME_URL, 'Raster') },
         'orto-wms-hi-time': { create: () => detailedOrtho(WMS_HI_TIME_URL, 'Image') },
         'true-orto': { create: () => detailedOrtho(WMS_TRUE_URL, 'PrawdziwaOrtofotomapa', true) }
@@ -11081,24 +11146,8 @@ function emojiHtml(str, hue = 0) {
           layer.setParams({ time: year });
           mapYearSelect.onchange = () => {
             const newYear = mapYearSelect.value;
-            const prevYear = layer.wmsParams.time;
             updateOrthoBadge();
-            const onError = () => {
-              if (layer !== baseLayer) return;
-              showToast('Błąd WMS (Time). Sprawdź parametry warstwy.');
-              layer.setParams({ time: prevYear });
-              mapYearSelect.value = prevYear;
-              updateOrthoBadge();
-              layer.off('tileerror', onError);
-              layer.off('load', onLoad);
-            };
-            const onLoad = () => {
-              layer.off('tileerror', onError);
-              layer.off('load', onLoad);
-              localStorage.setItem(`ortoTimeYear:${layerKey}`, newYear);
-            };
-            layer.on('tileerror', onError);
-            layer.on('load', onLoad);
+            localStorage.setItem(`ortoTimeYear:${layerKey}`, newYear);
             layer.setParams({ time: newYear });
           };
         } catch (e) {
@@ -11485,6 +11534,26 @@ function emojiHtml(str, hue = 0) {
         bringActiveMapOverlaysToFront();
       }
 
+      function baseParts(layer) {
+        return layer.overview ? [layer, layer.overview] : [layer];
+      }
+
+      function reportBaseStatus(layer, name, failed = false) {
+        const parts = baseParts(layer);
+        if (parts.some(part => part.isLoading())) {
+          setBasemapLoadStatus('loading', `Wczytuję bazę „${name}”…`);
+          return;
+        }
+        const tiles = parts.flatMap(part => Object.values(part._tiles || {}).filter(t => t.current));
+        if (failed || tiles.some(t => t.el.dataset.orthoFailed)) {
+          setBasemapLoadStatus('error', `Brak części zdjęć lub błąd pobierania bazy „${name}”.`);
+        } else if (tiles.some(t => t.el.dataset.orthoFallback)) {
+          setBasemapLoadStatus('warning', 'Brakujące fragmenty uzupełniono z Orto Standard (WMTS).');
+        } else {
+          setBasemapLoadStatus('');
+        }
+      }
+
       function activateBaseLayer(key, candidate) {
         if (currentBase === 'otm-trails' && key !== currentBase) {
           const trails = baseOpenTopoPlusTrails.overlay;
@@ -11506,18 +11575,11 @@ function emojiHtml(str, hue = 0) {
         const onTileError = () => { failedTiles = true; };
         const onLoad = () => {
           if (cancelPendingBase) return;
-          if (failedTiles) {
-            setBasemapLoadStatus('error', `Nie udało się wczytać wszystkich kafli bazy „${name}”.`);
-          } else {
-            setBasemapLoadStatus('');
-          }
+          reportBaseStatus(candidate, name, failedTiles);
         };
-        const onTileStart = () => {
-          if (!cancelPendingBase) setBasemapLoadStatus('loading', `Wczytuję bazę „${name}”…`);
-        };
-        const events = { loading: onLoading, tileloadstart: onTileStart, tileerror: onTileError, load: onLoad };
-        candidate.on(events);
-        stopActiveBaseStatus = () => candidate.off(events);
+        const events = { loading: onLoading, tileerror: onTileError, load: onLoad };
+        baseParts(candidate).forEach(part => part.on(events));
+        stopActiveBaseStatus = () => baseParts(candidate).forEach(part => part.off(events));
         if (key === 'otm-trails') {
           baseOpenTopoPlusTrails.overlay.addTo(map);
           waymarkedErrorHandler = () => {
@@ -11568,11 +11630,7 @@ function emojiHtml(str, hue = 0) {
         cancelPendingBase?.();
         if (baseLayer && key === currentBase && map.hasLayer(baseLayer)) {
           selectDisplayedBase();
-          if (baseLayer.isLoading()) {
-            setBasemapLoadStatus('loading', `Wczytuję bazę „${getBasemapName(key)}”…`);
-          } else {
-            setBasemapLoadStatus('');
-          }
+          reportBaseStatus(baseLayer, getBasemapName(key));
           return;
         }
         // Removing an in-flight Leaflet tile layer discards its pending tile requests.
@@ -11597,7 +11655,7 @@ function emojiHtml(str, hue = 0) {
         try {
           candidate = def.create();
           watchTileDiagnostics(candidate, `Baza: ${name}`);
-          deferTilesDuringZoom(candidate, true);
+          baseParts(candidate).forEach(part => deferTilesDuringZoom(part, true));
         } catch (error) {
           onFailure();
           return;
@@ -11608,21 +11666,16 @@ function emojiHtml(str, hue = 0) {
         const onTileLoad = () => { hasTiles = true; };
         const onTileError = () => { failedTiles = true; };
         const detach = () => {
-          candidate.off('tileload', onTileLoad);
-          candidate.off('tileerror', onTileError);
-          candidate.off('load', finish);
+          baseParts(candidate).forEach(part => part.off(events));
           cancelPendingBase = null;
         };
         const finish = () => {
+          if (baseParts(candidate).some(part => part.isLoading())) return;
           detach();
-          if (hasTiles) {
+          if (hasTiles || candidate.overview) {
             activateBaseLayer(key, candidate);
             selectDisplayedBase();
-            if (failedTiles) {
-              setBasemapLoadStatus('error', `Nie udało się wczytać wszystkich kafli bazy „${name}”.`);
-            } else {
-              setBasemapLoadStatus('');
-            }
+            reportBaseStatus(candidate, name, failedTiles);
           } else {
             map.removeLayer(candidate);
             onFailure();
@@ -11633,9 +11686,8 @@ function emojiHtml(str, hue = 0) {
           map.removeLayer(candidate);
         };
         setBasemapLoadStatus('loading', `Wczytuję bazę „${name}”…`);
-        candidate.on('tileload', onTileLoad);
-        candidate.on('tileerror', onTileError);
-        candidate.on('load', finish);
+        const events = { tileload: onTileLoad, tileerror: onTileError, load: finish };
+        baseParts(candidate).forEach(part => part.on(events));
         candidate.addTo(map);
         if (map.hasLayer(candidate)) {
           candidate.bringToFront();

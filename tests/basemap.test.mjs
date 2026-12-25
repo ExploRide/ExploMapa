@@ -25,3 +25,36 @@ test('each basemap and fallback has a matching provider and menu entry', () => {
   }
   assert.ok(!menu.includes('orto-wmts-hi'));
 });
+
+test('Geoportal blank JPEG is missing data, transparent True Ortho is valid', () => {
+  const pixels = new Uint8ClampedArray(16 * 16 * 4).fill(255);
+  const document = { createElement: () => ({
+    getContext: () => ({ drawImage() {}, getImageData: () => ({ data: pixels }) })
+  }) };
+  const blank = vm.runInNewContext(extract('function isWhiteOrtho', 'function monitorOrtho') + 'isWhiteOrtho', { document });
+  assert.equal(blank({}), true);
+  pixels[0] = 90;
+  assert.equal(blank({}), false);
+  pixels.fill(0);
+  assert.equal(blank({}), false);
+});
+
+test('ortho status waits for both layers and reports current gaps and substitutions', () => {
+  let state;
+  const report = vm.runInNewContext(extract('function baseParts', 'function activateBaseLayer') + 'reportBaseStatus', {
+    setBasemapLoadStatus(value) { state = value; }
+  });
+  const tile = { current: true, el: { dataset: { orthoFailed: 'true' } } };
+  const layer = { isLoading: () => false, _tiles: { a: tile }, overview: { isLoading: () => true } };
+  report(layer, 'Test');
+  assert.equal(state, 'loading');
+  layer.overview.isLoading = () => false;
+  report(layer, 'Test');
+  assert.equal(state, 'error');
+  tile.el.dataset = { orthoFallback: 'true' };
+  report(layer, 'Test');
+  assert.equal(state, 'warning');
+  tile.current = false;
+  report(layer, 'Test');
+  assert.equal(state, '');
+});

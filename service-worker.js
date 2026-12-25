@@ -251,6 +251,10 @@ self.addEventListener('fetch', event => {
     return;
   }
 
+  // Ortho WMS sometimes serves a blank JPEG with HTTP 200. Only the map
+  // checks its pixels, so do not persist these responses in Cache Storage.
+  if (url.hostname === 'mapy.geoportal.gov.pl' && url.pathname.includes('/PZGIK/ORTO/WMS/')) return;
+
   if (isGeoportalTile(request, url)) {
     const result = loadGeoportalTile(request);
     event.respondWith(result.then(({ response }) => response));
