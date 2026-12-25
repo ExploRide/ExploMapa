@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-25 v.0.745';
+    const BUILD_VERSION = '2026-12-25 v.0.746';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -2485,6 +2485,31 @@ img.emoji {
       z-index: 2000;
       pointer-events: none;
     }
+    .basemap-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 4px;
+    }
+    #basemap-content .basemap-star {
+      width: 25px;
+      height: 25px;
+      padding: 0;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: #c1c6ce;
+      font: 18px/1 system-ui, sans-serif;
+      cursor: pointer;
+      box-shadow: none;
+    }
+    #basemap-content .basemap-star[aria-pressed="true"] { color: #ffcd55; }
+    #basemap-content .basemap-star:is(:hover, :focus-visible) {
+      background: rgba(255, 205, 85, .14);
+      color: #ffdc80;
+    }
+    body.mobile-layout #basemap-content .basemap-star { width: 34px; height: 34px; }
+
     .info-btn {
       margin-left: 4px;
       font-size: 10px;
@@ -3968,18 +3993,19 @@ body > .list-dropdown > :is(div, span) {
       <div id="map-date-controls"><span id="map-date-badge"></span><select id="map-year-select" aria-label="Data ortofotomapy archiwalnej" style="display:none;"></select></div>
       <details data-map-section="bases">
         <summary><strong>Bazy</strong></summary>
-        <label><input type="radio" name="basemap" value="osm"> Mapa podstawowa</label><br>
-        <label><input type="radio" name="basemap" value="sat" checked> Esri World Imagery</label><br>
-        <label><input type="radio" name="basemap" value="mapbox-satellite"> Mapbox Satellite</label><br>
-        <label><input type="radio" name="basemap" value="hill"> Cieniowanie (Geoportal)</label><br>
-        <label><input type="radio" name="basemap" value="hill-esri"> Cieniowanie (Esri)</label><br>
-        <label><input type="radio" name="basemap" value="orto-wmts-std"> Orto (WMTS – Standard)<button type="button" class="info-btn" data-info="WMTS szybkie kafle">i</button></label><br>
-        <label><input type="radio" name="basemap" value="orto-wms-hi"> Orto HighRes (WMS – HighResolution)<button type="button" class="info-btn" data-info="WMS pełny render">i</button></label><br>
-        <label><input type="radio" name="basemap" value="orto-wms-std-time"> Orto archiwalne (WMS Time – Standard)</label><br>
-        <label><input type="radio" name="basemap" value="orto-wms-hi-time"> Orto archiwalne (WMS Time – HighRes)</label><br>
-        <label><input type="radio" name="basemap" value="true-orto"> True Ortho (WMS)<button type="button" class="info-btn" data-info="True Ortho od zoomu 15. Poniżej tego powiększenia widoczna jest standardowa ortofotomapa.">i</button></label><br>
-        <label><input type="radio" name="basemap" value="copernicus"> Copernicus (Sentinel-2 WMS)</label><br>
-        <label><input type="radio" name="basemap" value="otm-trails"> OpenTopoMap + Szlaki (Waymarked)</label><br>
+        <small>★ Ustaw bazę startową</small>
+        <div class="basemap-row"><label><input type="radio" name="basemap" value="osm"> Mapa podstawowa</label></div>
+        <div class="basemap-row"><label><input type="radio" name="basemap" value="sat" checked> Esri World Imagery</label></div>
+        <div class="basemap-row"><label><input type="radio" name="basemap" value="mapbox-satellite"> Mapbox Satellite</label></div>
+        <div class="basemap-row"><label><input type="radio" name="basemap" value="hill"> Cieniowanie (Geoportal)</label></div>
+        <div class="basemap-row"><label><input type="radio" name="basemap" value="hill-esri"> Cieniowanie (Esri)</label></div>
+        <div class="basemap-row"><label><input type="radio" name="basemap" value="orto-wmts-std"> Orto (WMTS – Standard)<button type="button" class="info-btn" data-info="WMTS szybkie kafle">i</button></label></div>
+        <div class="basemap-row"><label><input type="radio" name="basemap" value="orto-wms-hi"> Orto HighRes (WMS – HighResolution)<button type="button" class="info-btn" data-info="WMS pełny render">i</button></label></div>
+        <div class="basemap-row"><label><input type="radio" name="basemap" value="orto-wms-std-time"> Orto archiwalne (WMS Time – Standard)</label></div>
+        <div class="basemap-row"><label><input type="radio" name="basemap" value="orto-wms-hi-time"> Orto archiwalne (WMS Time – HighRes)</label></div>
+        <div class="basemap-row"><label><input type="radio" name="basemap" value="true-orto"> True Ortho (WMS)<button type="button" class="info-btn" data-info="True Ortho od zoomu 15. Poniżej tego powiększenia widoczna jest standardowa ortofotomapa.">i</button></label></div>
+        <div class="basemap-row"><label><input type="radio" name="basemap" value="copernicus"> Copernicus (Sentinel-2 WMS)</label></div>
+        <div class="basemap-row"><label><input type="radio" name="basemap" value="otm-trails"> OpenTopoMap + Szlaki (Waymarked)</label></div>
       </details>
       <div class="layer-separator"></div>
       <details data-map-section="overlays">
@@ -12003,13 +12029,38 @@ function emojiHtml(str, hue = 0) {
       const savedBase = preference === 'orto-wms-std' ? 'orto-wmts-std'
         : preference === 'orto-wmts-hi' ? 'orto-wms-hi' : preference;
       const baseKey = [...baseRadios].some(radio => radio.value === savedBase) ? savedBase : 'sat';
+      const startupStars = new Map();
+      function markStartupBase(key) {
+        for (const [value, button] of startupStars) {
+          const selected = value === key;
+          button.setAttribute('aria-pressed', String(selected));
+          button.textContent = selected ? '★' : '☆';
+          button.title = selected ? 'Baza startowa' : 'Ustaw jako bazę startową';
+        }
+      }
       baseRadios.forEach(radio => {
         radio.checked = radio.value === baseKey;
-        radio.addEventListener('change', () => {
+        radio.addEventListener('change', () => switchBaseLayer(radio.value));
+
+        const label = radio.closest('label');
+        const name = radio.nextSibling.textContent.trim();
+        const star = document.createElement('button');
+        star.type = 'button';
+        star.className = 'basemap-star';
+        star.setAttribute('aria-label', 'Ustaw jako bazę startową — ' + name);
+        star.addEventListener('click', () => {
           saveMapPreference('basemap', radio.value);
-          switchBaseLayer(radio.value);
+          if (readMapPreference('basemap', null) !== radio.value) {
+            showToast('Nie udało się zapisać bazy startowej w przeglądarce.');
+            return;
+          }
+          markStartupBase(radio.value);
+          showToast('Baza startowa — ' + name);
         });
+        startupStars.set(radio.value, star);
+        label.after(star);
       });
+      markStartupBase(baseKey);
       switchBaseLayer(baseKey);
       console.log('🆕 Dodano opcjonalną nakładkę OSM/Overpass wyświetlającą wybrane miejsca z OpenStreetMap bez zapisywania ich do Firestore i bez dodawania do listy pinezek.');
 
