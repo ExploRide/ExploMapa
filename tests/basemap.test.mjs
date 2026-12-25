@@ -31,7 +31,7 @@ test('Geoportal blank JPEG is missing data, transparent True Ortho is valid', ()
   const document = { createElement: () => ({
     getContext: () => ({ drawImage() {}, getImageData: () => ({ data: pixels }) })
   }) };
-  const blank = vm.runInNewContext(extract('function isWhiteOrtho', 'function monitorOrtho') + 'isWhiteOrtho', { document });
+  const blank = vm.runInNewContext(extract('function isWhiteOrtho', '// Shared across the base') + 'isWhiteOrtho', { document });
   assert.equal(blank({}), true);
   pixels[0] = 90;
   assert.equal(blank({}), false);
@@ -72,4 +72,60 @@ test('desktop zoom steps return to tens, allow precise steps and respect limits'
       assert.ok(coarse >= 0 && coarse <= 100 && coarse % 10 === 0);
     }
   }
+});
+
+test('imagery queue limits concurrency and drains after work completes', async () => {
+  const { queue, drain } = vm.runInNewContext(
+    extract('const imageryQueue =', 'const imageryCache =') + '({queue: imageryQueue, drain: drainImageryQueue})'
+  );
+  let active = 0, peak = 0, finished = 0;
+  for (let i = 0; i < 17; i++) queue.add(async () => {
+    peak = Math.max(peak, ++active);
+    await Promise.resolve();
+    active--;
+    finished++;
+  });
+  drain();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(peak, 6);
+  assert.equal(finished, 17);
+});
+
+test('imagery timeout and layer cancellation also abort a stalled response body', async () => {
+  let timeout;
+  const fetchImagery = vm.runInNewContext(extract('async function fetchImagery', 'async function imageryBitmap') + 'fetchImagery', {
+    AbortController, setTimeout(fn, ms) { assert.equal(ms, 8000); timeout = fn; }, clearTimeout() {},
+    fetch: async (_, {signal}) => ({ ok: true, signal })
+  });
+  for (const timedOut of [false, true]) {
+    const controller = new AbortController();
+    const result = fetchImagery('tile', controller.signal, response => new Promise((_, reject) => {
+      response.signal.addEventListener('abort', () => reject(new Error('aborted')));
+      if (timedOut) timeout();
+      else controller.abort();
+    }));
+    await assert.rejects(result, /aborted/);
+  }
+});
+
+test('Copernicus sets the date once and marks the preceding month', () => {
+  const writes = [];
+  const layer = { wmsParams: {}, setParams(p) { writes.push(p.TIME); this.wmsParams = p; } };
+  const apply = vm.runInNewContext(extract('function applyCopernicusTime', 'function ensureCopernicusTimeControl') + 'applyCopernicusTime', {
+    copernicusLayer: layer, copernicusTimeLabel: null, currentBase: 'sat',
+    getCopernicusMonthRange: n => ({startDate: n+'a', endDate: n+'b', monthLabel: String(n)})
+  });
+  apply(0);
+  apply(0);
+  assert.deepEqual(writes, ['0a/0b']);
+  assert.equal(layer.previousMonth.time, '1a/1b');
+});
+
+test('archive uses the saved available date before adding tiles without a redraw', async () => {
+  let params;
+  const prepare = vm.runInNewContext(extract('async function prepareGeoportalTime', 'function initGeoportalTime') + 'prepareGeoportalTime', {
+    timeLayerYears: { url: ['2026-11-01','2026-10-01'] }, localStorage: {getItem: () => '2026-10-01'}
+  });
+  await prepare('archive', { _url: 'url', setParams(p, skip) { params = [p.time, skip]; } });
+  assert.deepEqual(params, ['2026-10-01', true]);
 });
