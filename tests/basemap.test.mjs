@@ -152,3 +152,42 @@ test('coverage check uses the archive date and the True Ortho index', () => {
   assert.equal(ortho.url.searchParams.get('QUERY_LAYERS'), 'Skorowidze');
   assert.equal(ortho.url.searchParams.has('TIME'), false);
 });
+
+test('Geoportal WMTS keeps border tiles and distinguishes foreign coverage from errors', () => {
+  const layer = { _url: 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMTS/StandardResolution',
+    wmtsParams: {}, isLoading: () => false, _tiles: {} };
+  const outside = vm.runInNewContext(extract('function outsideOrthoRange','function monitorOrtho') + 'outsideOrthoRange');
+  for (const [x,y,expected] of [[68,40,false],[72,44,false],[73,42,true],[70,39,true]]) {
+    assert.equal(outside(layer, {x,y,z:7}), expected);
+  }
+  let status;
+  const report = vm.runInNewContext(extract('function baseParts', 'function activateBaseLayer') + 'reportBaseStatus', {
+    setBasemapLoadStatus(state, message) { status = {state, message}; }
+  });
+  layer._tiles.a = {current:true, el:{dataset:{outsideOrtho:'true'}}};
+  report(layer, 'Orto');
+  assert.match(status.message, /Polskę/);
+  layer._tiles.b = {current:true, el:{dataset:{requestError:'true'}}};
+  report(layer, 'Orto');
+  assert.equal(status.state, 'error');
+});
+
+test('each tile notice expires independently ten seconds after its latest update', () => {
+  const elements = {}, timers = new Map();
+  let next = 0;
+  const setStatus = vm.runInNewContext(extract('const tileStatusTimers', 'function getBasemapName') + 'setTileLoadStatus', {
+    document: {getElementById: id => elements[id] ??= {classList:{toggle(){}}}},
+    recordMapTileDebug() {},
+    setTimeout(fn, delay) { assert.equal(delay, 10000); timers.set(++next, fn); return next; },
+    clearTimeout(id) { timers.delete(id); }
+  });
+  setStatus('base','loading','A');
+  setStatus('coverage','warning','B');
+  setStatus('base','error','C');
+  assert.equal(timers.has(1), false);
+  timers.get(2)();
+  assert.equal(elements.coverage.hidden, true);
+  assert.equal(elements.base.textContent, 'C');
+  timers.get(3)();
+  assert.equal(elements.base.hidden, true);
+});

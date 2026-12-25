@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-25 v.0.742';
+    const BUILD_VERSION = '2026-12-25 v.0.743';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -9886,6 +9886,21 @@ function emojiHtml(str, hue = 0) {
         return false;
       }
 
+      // Geoportal ORTO WMTS GetCapabilities, EPSG:3857 TileMatrixLimits.
+      // All coarser levels share the parent tiles of the z19 range.
+      function outsideOrthoRange(layer, coords) {
+        if (!layer._url.includes('/PZGIK/ORTO/')) return false;
+        if (layer.wmtsParams) {
+          const scale = 2 ** (19 - coords.z);
+          return coords.x < Math.floor(282263 / scale) || coords.x > Math.floor(298123 / scale) ||
+            coords.y < Math.floor(166126 / scale) || coords.y > Math.floor(180245 / scale);
+        }
+        // Rounded outwards to include the advertised extents of all WMS variants.
+        const bounds = layer._tileCoordsToBounds(coords);
+        return bounds.getEast() < 13.7 || bounds.getWest() > 24.9 ||
+          bounds.getNorth() < 48.6 || bounds.getSouth() > 55.1;
+      }
+
       function monitorOrtho(layer, fallback) {
         const pending = new WeakMap();
         layer.on('tileunload tileabort', ({ tile }) => pending.get(tile)?.());
@@ -9893,7 +9908,8 @@ function emojiHtml(str, hue = 0) {
           const tile = document.createElement('canvas');
           tile.width = tile.height = layer.getTileSize().x;
           const url = this.getTileUrl(coords);
-          if (url.startsWith('data:')) {
+          if (outsideOrthoRange(layer, coords)) tile.dataset.outsideOrtho = 'true';
+          if (tile.dataset.outsideOrtho || url.startsWith('data:')) {
             queueMicrotask(() => { if (tile.parentNode) done(null, tile); });
             return tile;
           }
@@ -11748,7 +11764,7 @@ function emojiHtml(str, hue = 0) {
         const coords = point.divideBy(size).floor();
         coords.z = layer._tileZoom;
         const tile = layer._tiles[layer._tileCoordsToKey(coords)]?.el;
-        if (!tile || layer.getTileUrl(coords).startsWith('data:')) return;
+        if (!tile || tile.dataset.outsideOrtho || layer.getTileUrl(coords).startsWith('data:')) return;
         const trueOrtho = layer.wmsParams.layers === 'PrawdziwaOrtofotomapa';
         const transparent = trueOrtho && !tile.dataset.orthoFailed &&
           tile.getContext('2d').getImageData(point.x % size, point.y % size, 1, 1).data[3] === 0;
@@ -11805,6 +11821,8 @@ function emojiHtml(str, hue = 0) {
           setBasemapLoadStatus('warning', `Copernicus • uzupełniono zdjęciami z poprzedniego miesiąca (${month}).`);
         } else if (tiles.some(t => t.el.dataset.orthoFallback)) {
           setBasemapLoadStatus('warning', 'Brakujące fragmenty uzupełniono z Orto Standard (WMTS).');
+        } else if (ortho && tiles.some(t => t.el.dataset.outsideOrtho)) {
+          setBasemapLoadStatus('warning', 'Ortofotomapa Geoportalu obejmuje Polskę. Poza jej granicami zdjęcia mogą być niedostępne.');
         } else {
           setBasemapLoadStatus('');
         }
@@ -11869,7 +11887,10 @@ function emojiHtml(str, hue = 0) {
         }
       }
 
+      const tileStatusTimers = new Map();
       function setTileLoadStatus(id, state, message = '') {
+        clearTimeout(tileStatusTimers.get(id));
+        tileStatusTimers.delete(id);
         const status = document.getElementById(id);
         if (status.textContent !== message) {
           recordMapTileDebug('Stan ładowania', { layer: id, state: state || 'idle', message });
@@ -11879,6 +11900,13 @@ function emojiHtml(str, hue = 0) {
         status.classList.toggle('is-warning', state === 'warning');
         status.textContent = message;
         status.hidden = !message;
+        if (message) {
+          tileStatusTimers.set(id, setTimeout(() => {
+            status.hidden = true;
+            status.textContent = '';
+            tileStatusTimers.delete(id);
+          }, 10000));
+        }
       }
 
       function getBasemapName(key) {
