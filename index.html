@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-25 v.0.747';
+    const BUILD_VERSION = '2026-12-25 v.0.748';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -1508,24 +1508,56 @@ body, #sidebar, #basemap-switcher {
   gap: 6px;
   margin-top: 0;
 }
-.trip-mode-toggle { display:flex; gap:6px; margin:8px 0; }
-.trip-mode-toggle button { flex:1; display:flex; align-items:center; justify-content:center; min-height:36px; box-sizing:border-box; background:#1d2028; color:#ddd; border:1px solid var(--ui-border); border-radius:var(--ui-radius-sm); padding:6px; }
-.trip-mode-toggle button.active { background:var(--ui-accent); color:#fff; border-color:var(--ui-accent); }
-#modeTripBtn,
-#modePinsBtn {
-  position: relative;
-  z-index: 50;
-  pointer-events: auto;
-  touch-action: manipulation;
-}
 .trip-mode-toggle {
   position: relative;
   z-index: 10;
+  display: flex;
+  gap: 3px;
+  margin: 8px 0 0;
+  padding-bottom: 8px;
+  background: linear-gradient(to bottom, transparent calc(100% - 9px), #454b56 calc(100% - 9px),
+    #454b56 calc(100% - 8px), #2b3039 calc(100% - 8px), transparent);
   pointer-events: none;
 }
-.trip-mode-toggle button {
+#sidebar .trip-mode-toggle button {
+  position: relative;
+  z-index: 50;
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55em;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: #b1bac8;
+  font-weight: 700;
   pointer-events: auto;
+  touch-action: manipulation;
+  transform: none;
 }
+#sidebar .trip-mode-toggle button:hover { color: white; }
+#sidebar .trip-mode-toggle button:focus-visible { outline: 2px solid white; outline-offset: -3px; }
+#sidebar .trip-mode-toggle button.active {
+  background: #2b3039;
+  color: white;
+  box-shadow: inset 0 3px #f04440, inset 1px 0 #454b56, inset -1px 0 #454b56;
+}
+.trip-mode-toggle svg {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.trip-mode-toggle .active svg { color: #ff635e; }
 #mobileTripDebug,
 #htmlHardDebugV3,
 #tripDebugTest {
@@ -3828,14 +3860,20 @@ body > .list-dropdown > :is(div, span) {
   onpointerup="window.forcePinsFromInline(event)"
   ontouchend="window.forcePinsFromInline(event)"
   onclick="window.forcePinsFromInline(event)"
->Pinezki</button>
+>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>
+          Pinezki
+        </button>
         <button id="modeTripBtn" type="button"
   onpointerdown="window.rawTripDebug('INLINE pointerdown modeTripBtn')"
   onpointerup="window.rawTripDebug('INLINE pointerup modeTripBtn'); window.rawTripDebug('before forceTripFromInline typeof=' + typeof window.forceTripFromInline); window.forceTripFromInline(event)"
   ontouchstart="window.rawTripDebug('INLINE touchstart modeTripBtn')"
   ontouchend="window.rawTripDebug('INLINE touchend modeTripBtn'); window.rawTripDebug('before forceTripFromInline typeof=' + typeof window.forceTripFromInline); window.forceTripFromInline(event)"
   onclick="window.rawTripDebug('INLINE click modeTripBtn'); window.rawTripDebug('before forceTripFromInline typeof=' + typeof window.forceTripFromInline); window.forceTripFromInline(event)"
->Plan tripu</button>
+>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="18" r="3"/><circle cx="19" cy="6" r="3"/><path d="M8 18h10a3 3 0 0 0 0-6H6a3 3 0 0 1 0-6h10"/></svg>
+          Plan tripu
+        </button>
       </div>
       <div class="search-input-row">
         <input type="text" id="wyszukiwarka" placeholder="Szukaj pinezki...">
