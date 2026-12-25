@@ -24,6 +24,11 @@ test('each basemap and fallback has a matching provider and menu entry', () => {
     if (fallback) assert.ok(menu.includes(fallback));
   }
   assert.ok(!menu.includes('orto-wmts-hi'));
+  assert.ok(!menu.includes('orto-wms-std'));
+  const baseRadios = menu.map(value => ({ value }));
+  for (const [preference, expected] of [['orto-wms-std', 'orto-wmts-std'], ['orto-wms-std-time', 'orto-wms-std-time'], ['orto-wms-hi', 'orto-wms-hi']]) {
+    assert.equal(vm.runInNewContext(extract('const savedBase =', 'baseRadios.forEach') + 'baseKey', { preference, baseRadios }), expected);
+  }
 });
 
 test('Geoportal blank JPEG is missing data, transparent True Ortho is valid', () => {

@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-25 v.0.744';
+    const BUILD_VERSION = '2026-12-25 v.0.745';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -3974,7 +3974,6 @@ body > .list-dropdown > :is(div, span) {
         <label><input type="radio" name="basemap" value="hill"> Cieniowanie (Geoportal)</label><br>
         <label><input type="radio" name="basemap" value="hill-esri"> Cieniowanie (Esri)</label><br>
         <label><input type="radio" name="basemap" value="orto-wmts-std"> Orto (WMTS – Standard)<button type="button" class="info-btn" data-info="WMTS szybkie kafle">i</button></label><br>
-        <label><input type="radio" name="basemap" value="orto-wms-std"> Orto (WMS – Standard)<button type="button" class="info-btn" data-info="WMS pełny render">i</button></label><br>
         <label><input type="radio" name="basemap" value="orto-wms-hi"> Orto HighRes (WMS – HighResolution)<button type="button" class="info-btn" data-info="WMS pełny render">i</button></label><br>
         <label><input type="radio" name="basemap" value="orto-wms-std-time"> Orto archiwalne (WMS Time – Standard)</label><br>
         <label><input type="radio" name="basemap" value="orto-wms-hi-time"> Orto archiwalne (WMS Time – HighRes)</label><br>
@@ -9724,8 +9723,6 @@ function emojiHtml(str, hue = 0) {
       const SHADED_RELIEF_ATTR = '© GUGiK – Cieniowanie';
       // WMTS GetCapabilities: https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMTS/StandardResolution?Service=WMTS&Request=GetCapabilities
       const WMTS_STD_URL = 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMTS/StandardResolution';
-      // WMS GetCapabilities: https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution?service=WMS&request=GetCapabilities&version=1.3.0
-      const WMS_STD_URL = 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution';
       const WMS_HI_URL = 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/HighResolution';
       const WMS_TRUE_URL = 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/TrueOrtho';
       const WMS_ARCH_STD_URL = 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolutionTime';
@@ -10559,7 +10556,6 @@ function emojiHtml(str, hue = 0) {
         'otm-trails': { create: () => baseOpenTopoPlusTrails.base },
         osm: { create: () => osm },
         'orto-wmts-std': { create: () => monitorOrtho(wmtsLayer(WMTS_STD_URL)) },
-        'orto-wms-std': { create: () => monitorOrtho(wmsLayer(WMS_STD_URL)) },
         'orto-wms-hi': { create: () => monitorOrtho(wmsLayer(WMS_HI_URL)) },
         'orto-wms-std-time': { create: () => detailedOrtho(WMS_STD_TIME_URL, 'Raster') },
         'orto-wms-hi-time': { create: () => detailedOrtho(WMS_HI_TIME_URL, 'Image') },
@@ -11537,7 +11533,7 @@ function emojiHtml(str, hue = 0) {
           applyCopernicusTime(offset);
         } else if (key === 'true-orto') {
           updateOrthoBadge();
-        } else if (['orto-wmts-std','orto-wms-std','orto-wms-hi'].includes(key)) {
+        } else if (['orto-wmts-std','orto-wms-hi'].includes(key)) {
           setBadge('Orto: mozaika (brak jednego roku)');
         } else if (key === 'sat') {
           if (isTouchDevice) {
@@ -12004,7 +12000,8 @@ function emojiHtml(str, hue = 0) {
 
       const baseRadios = document.querySelectorAll('input[name="basemap"]');
       const preference = readMapPreference('basemap', 'sat');
-      const savedBase = preference === 'orto-wmts-hi' ? 'orto-wms-hi' : preference;
+      const savedBase = preference === 'orto-wms-std' ? 'orto-wmts-std'
+        : preference === 'orto-wmts-hi' ? 'orto-wms-hi' : preference;
       const baseKey = [...baseRadios].some(radio => radio.value === savedBase) ? savedBase : 'sat';
       baseRadios.forEach(radio => {
         radio.checked = radio.value === baseKey;
