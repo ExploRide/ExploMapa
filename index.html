@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-25 v.0.748';
+    const BUILD_VERSION = '2026-12-25 v.0.749';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -4338,6 +4338,7 @@ body > .list-dropdown > :is(div, span) {
     window.activateTripModeFallback = async function() {
       window.rawTripDebug('activateTripModeFallback START');
 
+      if (tripPlannerMode !== 'trip') clearTripSelection();
       tripPlannerMode = 'trip';
       document.body.classList.add('trip-planner-mode');
 
@@ -4373,11 +4374,6 @@ body > .list-dropdown > :is(div, span) {
       if (typeof window.applyTripPlannerPinVisibility === 'function') {
         window.applyTripPlannerPinVisibility();
         window.rawTripDebug('applyTripPlannerPinVisibility OK');
-      }
-      const trip = getActiveTrip();
-      if (trip) {
-        const points = getAllActiveTripPoints(trip);
-        fitMapToTripPoints(points, { maxZoom: 15, pad: 0.2 });
       }
 
       window.rawTripDebug('activateTripModeFallback DONE');
@@ -4424,11 +4420,6 @@ body > .list-dropdown > :is(div, span) {
           window.rawTripDebug('renderTripPlannerPanel OK');
           if (typeof window.renderTripMapLayers === 'function') window.renderTripMapLayers();
           if (typeof window.applyTripPlannerPinVisibility === 'function') window.applyTripPlannerPinVisibility();
-          const trip = getActiveTrip();
-          if (trip) {
-            const points = getAllActiveTripPoints(trip);
-            fitMapToTripPoints(points, { maxZoom: 15, pad: 0.2 });
-          }
           window.rawTripDebug('DONE');
         } else {
           await window.activateTripModeFallback();
@@ -16118,6 +16109,11 @@ function showRoutePopup(pinId, tr, latlng) {
         });
       });
     }
+    function clearTripSelection() {
+      activeTripId = null;
+      activeTripDayId = null;
+    }
+
     function getActiveTrip() { return tripPlannerTrips.find(t => t.id === activeTripId) || null; }
 function getTripPointEmoji(p) {
       const emojiVal = p?.emojiSnapshot || p?.emoji || '';
@@ -16292,7 +16288,7 @@ function getTripPointEmoji(p) {
         recalculateTripDateRange(trip);
         tripPlannerTrips.push(trip);
       }
-      if (!activeTripId && tripPlannerTrips[0]) activeTripId = tripPlannerTrips[0].id;
+      if (!getActiveTrip()) clearTripSelection();
       renderTripPlannerPanel();
       renderTripMapLayers();
       applyTripPlannerPinVisibility();
@@ -20244,7 +20240,6 @@ function confirmLayerDelete() {
         }, 150);
       }
 
-      { const trip = getActiveTrip(); if (trip) fitMapToTripPoints(getAllActiveTripPoints(trip), { maxZoom: 15, pad: 0.2 }); }
       logTripModeDiagnostics(`${eventType}:after`);
       mobileTripDebug('DONE');
       mobileTripDebugState('DONE');
@@ -20271,6 +20266,10 @@ function confirmLayerDelete() {
 
     function setTripMode(mode) {
       const prevMode = tripPlannerMode;
+      if (mode === 'trip' && prevMode !== mode) {
+        clearTripSelection();
+        renderTripPlannerPanel();
+      }
       if (prevMode !== mode) {
         console.log('[trip-mode] setTripMode', { prevMode, nextMode: mode });
       }
@@ -20288,7 +20287,6 @@ function confirmLayerDelete() {
       }
       renderTripMapLayers();
       applyTripPlannerPinVisibility();
-      if (tripPlannerMode === 'trip') { const trip = getActiveTrip(); if (trip) fitMapToTripPoints(getAllActiveTripPoints(trip), { maxZoom: 15, pad: 0.2 }); }
     }
 
     window.setTripMode = setTripMode;
@@ -20327,7 +20325,6 @@ function confirmLayerDelete() {
       try { renderTripPlannerPanel(); mobileTripDebug('FORCE renderTripPlannerPanel OK'); } catch (error) { mobileTripDebug(`FORCE ERROR renderTripPlannerPanel: ${error?.message || error}`); return; }
       try { renderTripMapLayers(); mobileTripDebug('FORCE renderTripMapLayers OK'); } catch (error) { mobileTripDebug(`FORCE ERROR renderTripMapLayers: ${error?.message || error}`); return; }
       try { applyTripPlannerPinVisibility(); mobileTripDebug('FORCE applyTripPlannerPinVisibility OK'); } catch (error) { mobileTripDebug(`FORCE ERROR applyTripPlannerPinVisibility: ${error?.message || error}`); return; }
-      { const trip = getActiveTrip(); if (trip) fitMapToTripPoints(getAllActiveTripPoints(trip), { maxZoom: 15, pad: 0.2 }); }
       mobileTripDebugState(`FORCE DONE ${sourceName}`);
     }
 
@@ -20383,7 +20380,15 @@ function confirmLayerDelete() {
       }
       mobileTripDebug(`modeTripBtn query count: ${document.querySelectorAll('#modeTripBtn').length}`);
     }
-    document.getElementById('tripSelect')?.addEventListener('change', e => { activeTripId = e.target.value || null; activeTripDayId = null; renderTripPlannerPanel(); renderTripMapLayers(); applyTripPlannerPinVisibility(); { const trip = getActiveTrip(); if (trip) fitMapToTripPoints(getAllActiveTripPoints(trip), { maxZoom: 15, pad: 0.2 }); } });
+    document.getElementById('tripSelect')?.addEventListener('change', e => {
+      activeTripId = e.target.value || null;
+      activeTripDayId = null;
+      renderTripPlannerPanel();
+      renderTripMapLayers();
+      applyTripPlannerPinVisibility();
+      const trip = getActiveTrip();
+      if (trip) fitMapToTripPoints(getAllActiveTripPoints(trip), { maxZoom: 15, pad: 0.2 });
+    });
     const toggleMainPinsVisibility = () => { hideMainPinsInTripMode = !hideMainPinsInTripMode; applyTripPlannerPinVisibility(); };
     document.getElementById('tripPinsVisibilityToggle')?.addEventListener('click', toggleMainPinsVisibility);
     document.getElementById('mainPinsVisibilityToggle')?.addEventListener('click', toggleMainPinsVisibility);
@@ -20435,7 +20440,7 @@ function confirmLayerDelete() {
         if (!confirm('Na pewno usunąć cały trip?')) return;
         pendingTripDeletes.add(trip.id);
         tripPlannerTrips = tripPlannerTrips.filter(t => t.id !== trip.id);
-        activeTripId = tripPlannerTrips[0]?.id || null;
+        clearTripSelection();
         renderTripPlannerPanel(); renderTripMapLayers(); applyTripPlannerPinVisibility();
         markDataDirty('trip:delete');
         return;
@@ -20655,7 +20660,6 @@ function confirmLayerDelete() {
       renderTripPlannerPanel();
       renderTripMapLayers();
       applyTripPlannerPinVisibility();
-      if (tripPlannerMode === 'trip') { const trip = getActiveTrip(); if (trip) fitMapToTripPoints(getAllActiveTripPoints(trip), { maxZoom: 15, pad: 0.2 }); }
     });
     let tripDraggedPointId = null;
     let tripDraggedDayId = null;
