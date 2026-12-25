@@ -58,3 +58,18 @@ test('ortho status waits for both layers and reports current gaps and substituti
   report(layer, 'Test');
   assert.equal(state, '');
 });
+
+test('desktop zoom steps return to tens, allow precise steps and respect limits', () => {
+  const next = vm.runInNewContext(extract('function nextZoomPercent', 'function setupZoomPercentageControl') + 'nextZoomPercent');
+  assert.equal(next(56, 1, false), 70);
+  assert.equal(next(56, -1, false), 50);
+  assert.equal(next(70, 1, false), 80);
+  assert.equal(next(70, -1, false), 60);
+  for (let percent = 0; percent <= 100; percent++) {
+    for (const direction of [-1, 1]) {
+      assert.equal(next(percent, direction, true), Math.min(100, Math.max(0, percent + direction)));
+      const coarse = next(percent, direction, false);
+      assert.ok(coarse >= 0 && coarse <= 100 && coarse % 10 === 0);
+    }
+  }
+});

@@ -1962,3 +1962,14 @@ html body .mobile-pin-actions {
     height: 34px;
   }
 }
+
+.leaflet-control-zoom .zoom-step-hint {
+  position: absolute;
+  left: calc(100% + 9px);
+  top: calc(50% + 16px);
+  white-space: nowrap;
+  color: #fff;
+  font: 600 10px/1.2 system-ui, sans-serif;
+  text-shadow: -1px 0 1px #111, 1px 0 1px #111, 0 -1px 1px #111, 0 1px 1px #111;
+  pointer-events: none;
+}

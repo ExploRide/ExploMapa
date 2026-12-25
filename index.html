@@ -12,11 +12,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-25 v.0.737';
+    const BUILD_VERSION = '2026-12-25 v.0.738';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-12-22-v0.733" />
+  <link rel="stylesheet" href="style.css?v=2026-12-25-v0.738" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
@@ -10077,6 +10077,11 @@ function emojiHtml(str, hue = 0) {
         start();
       }
 
+      function nextZoomPercent(percent, direction, fine) {
+        const step = fine ? 1 : 10;
+        return Math.max(0, Math.min(100, (Math.round(percent / step) + direction) * step));
+      }
+
       function setupZoomPercentageControl() {
         const zoomControlEl = document.querySelector('.leaflet-control-zoom');
         if (!map || !zoomControlEl) return;
@@ -10089,15 +10094,62 @@ function emojiHtml(str, hue = 0) {
           zoomControlEl.appendChild(zoomPercentEl);
         }
 
-        const minZoom = Number.isFinite(map.getMinZoom()) ? map.getMinZoom() : 0;
-        const maxZoom = Number.isFinite(map.getMaxZoom()) ? map.getMaxZoom() : MAX_MAP_ZOOM;
-        const zoomRange = Math.max(1, maxZoom - minZoom);
+        const hint = document.createElement('span');
+        hint.className = 'zoom-step-hint';
+        hint.textContent = 'Ctrl + scroll lub ± • krok 1%';
+        zoomControlEl.appendChild(hint);
+
+        const zoomRange = () => Math.max(1, map.getMaxZoom() - map.getMinZoom());
+        const currentPercent = () => Math.round((map.getZoom() - map.getMinZoom()) * 100 / zoomRange());
         const updateZoomPercent = () => {
-          const zoom = map.getZoom();
-          const percent = Math.round(((zoom - minZoom) / zoomRange) * 100);
-          zoomPercentEl.textContent = `${Math.max(0, Math.min(100, percent))}%`;
-          zoomPercentEl.title = `Przybliżenie: ${zoomPercentEl.textContent} (zoom ${zoom}/${maxZoom})`;
+          zoomPercentEl.textContent = `${currentPercent()}%`;
+          zoomPercentEl.title = `Przybliżenie: ${zoomPercentEl.textContent} (zoom ${map.getZoom()}/${map.getMaxZoom()})`;
         };
+
+        const nativeSnap = map.options.zoomSnap;
+        const syncZoomMode = () => {
+          const mobile = shouldUseMobileLayout();
+          hint.hidden = mobile;
+          map.options.zoomSnap = mobile ? nativeSnap : 0.01;
+          if (mobile) map.scrollWheelZoom.enable();
+          else map.scrollWheelZoom.disable();
+        };
+        syncZoomMode();
+        window.addEventListener('resize', syncZoomMode);
+        window.matchMedia('(pointer: coarse)').addEventListener('change', syncZoomMode);
+
+        function stepZoom(direction, fine, point) {
+          const percent = nextZoomPercent(currentPercent(), direction, fine);
+          const target = map.getMinZoom() + zoomRange() * percent / 100;
+          if (point) map.setZoomAround(point, target, { animate: false });
+          else map.setZoom(target, { animate: false });
+        }
+
+        // Combine small trackpad events, but handle a mouse notch immediately.
+        let delta = 0;
+        let lastWheel = -Infinity;
+        let lastFine = false;
+        map.getContainer().addEventListener('wheel', event => {
+          if (shouldUseMobileLayout() || !event.deltaY) return;
+          event.preventDefault();
+          const amount = event.deltaMode ? Math.sign(event.deltaY) * 40 : event.deltaY;
+          if (event.timeStamp - lastWheel > 150 || event.ctrlKey !== lastFine || amount * delta < 0) delta = 0;
+          lastWheel = event.timeStamp;
+          lastFine = event.ctrlKey;
+          delta += amount;
+          if (Math.abs(delta) < 40) return;
+          stepZoom(-Math.sign(delta), event.ctrlKey, map.mouseEventToContainerPoint(event));
+          delta = 0;
+        }, { passive: false });
+
+        zoomControlEl.addEventListener('click', event => {
+          if (shouldUseMobileLayout()) return;
+          const button = event.target.closest('.leaflet-control-zoom-in, .leaflet-control-zoom-out');
+          if (!button) return;
+          event.preventDefault();
+          event.stopPropagation();
+          stepZoom(button.classList.contains('leaflet-control-zoom-in') ? 1 : -1, event.ctrlKey);
+        }, true);
 
         updateZoomPercent();
         map.on('zoomend zoomlevelschange', updateZoomPercent);
