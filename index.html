@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-25 v.0.746';
+    const BUILD_VERSION = '2026-12-25 v.0.747';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -2473,7 +2473,7 @@ img.emoji {
   width: auto;
 }
 
-    #toast, #mapSaveToast {
+    #toast, #mapSaveToast, #startupBaseToast {
       position: fixed;
       top: 10px;
       left: 302px;
@@ -2484,6 +2484,15 @@ img.emoji {
       display: none;
       z-index: 2000;
       pointer-events: none;
+    }
+    #startupBaseToast {
+      left: auto;
+      top: calc(env(safe-area-inset-top, 0px) + 10px);
+      right: var(--panel-offset, 10px);
+      max-width: min(320px, calc(100vw - 20px - var(--panel-offset, 0px)));
+      box-sizing: border-box;
+      font-size: calc(12px * var(--ui-scale, 1));
+      background: rgba(17, 22, 31, .95);
     }
     .basemap-row {
       display: grid;
@@ -3122,6 +3131,7 @@ img.emoji {
 
     #banner,
     #toast,
+    #startupBaseToast,
     #mapSaveToast {
       border: 1px solid var(--ui-border);
       box-shadow: var(--ui-shadow);
@@ -3787,6 +3797,7 @@ body > .list-dropdown > :is(div, span) {
   </dialog>
   <div id="offlineBar" style="display:none;position:fixed;top:0;left:200px;right:200px;background:#cc0000;color:#fff;text-align:center;padding:4px;z-index:2000;">Offline</div>
   <div id="toast"></div>
+  <div id="startupBaseToast" role="status"></div>
   <div id="ekran-logowania"><button id="loginBtn">Zaloguj się przez Google</button></div>
   <div id="map-tile-status">
     <div id="basemap-load-status" class="map-tile-status-item" role="status" hidden></div>
@@ -12029,6 +12040,19 @@ function emojiHtml(str, hue = 0) {
       const savedBase = preference === 'orto-wms-std' ? 'orto-wmts-std'
         : preference === 'orto-wmts-hi' ? 'orto-wms-hi' : preference;
       const baseKey = [...baseRadios].some(radio => radio.value === savedBase) ? savedBase : 'sat';
+      let startupToastTimer;
+      function showStartupBaseToast(message) {
+        const toast = document.getElementById('startupBaseToast');
+        const panel = document.getElementById('basemap-switcher');
+        const offset = panel.getBoundingClientRect().left;
+        // On narrow screens the panel leaves too little room for the confirmation.
+        toast.style.setProperty('--panel-offset', (offset >= 240 ? window.innerWidth - offset + 10 : 10) + 'px');
+        toast.textContent = message;
+        toast.style.display = 'block';
+        clearTimeout(startupToastTimer);
+        startupToastTimer = setTimeout(() => { toast.style.display = 'none'; }, 3000);
+      }
+
       const startupStars = new Map();
       function markStartupBase(key) {
         for (const [value, button] of startupStars) {
@@ -12051,11 +12075,11 @@ function emojiHtml(str, hue = 0) {
         star.addEventListener('click', () => {
           saveMapPreference('basemap', radio.value);
           if (readMapPreference('basemap', null) !== radio.value) {
-            showToast('Nie udało się zapisać bazy startowej w przeglądarce.');
+            showStartupBaseToast('Nie udało się zapisać bazy startowej w przeglądarce.');
             return;
           }
           markStartupBase(radio.value);
-          showToast('Baza startowa — ' + name);
+          showStartupBaseToast('Baza startowa — ' + name);
         });
         startupStars.set(radio.value, star);
         label.after(star);
