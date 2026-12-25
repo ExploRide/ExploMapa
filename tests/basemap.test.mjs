@@ -39,7 +39,7 @@ test('Geoportal blank JPEG is missing data, transparent True Ortho is valid', ()
   assert.equal(blank({}), false);
 });
 
-test('ortho status waits for both layers and reports current gaps and substitutions', () => {
+test('ortho status waits for both layers and reports current gaps without mixing sources', () => {
   let state;
   const report = vm.runInNewContext(extract('function baseParts', 'function activateBaseLayer') + 'reportBaseStatus', {
     setBasemapLoadStatus(value) { state = value; }
@@ -51,7 +51,8 @@ test('ortho status waits for both layers and reports current gaps and substituti
   layer.overview.isLoading = () => false;
   report(layer, 'Test');
   assert.equal(state, 'error');
-  tile.el.dataset = { orthoFallback: 'true' };
+  layer._url = 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/HighResolution';
+  tile.el.dataset = { orthoGap: 'true' };
   report(layer, 'Test');
   assert.equal(state, 'warning');
   tile.current = false;
