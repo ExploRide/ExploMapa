@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-25 v.0.739';
+    const BUILD_VERSION = '2026-12-25 v.0.740';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -10106,7 +10106,7 @@ function emojiHtml(str, hue = 0) {
           zoomPercentEl.title = `Przybliżenie: ${zoomPercentEl.textContent} (zoom ${map.getZoom()}/${map.getMaxZoom()})`;
         };
 
-        const nativeSnap = map.options.zoomSnap;
+        const nativeSnap = L.Map.prototype.options.zoomSnap;
         const syncZoomMode = () => {
           const mobile = shouldUseMobileLayout();
           hint.hidden = mobile;
@@ -10279,7 +10279,13 @@ function emojiHtml(str, hue = 0) {
         popupAutoPanState.duringAutoPan = false;
       }
 
-      map = L.map('map', { crs: L.CRS.EPSG3857, maxZoom: MAX_MAP_ZOOM, doubleClickZoom: false }).setView([52.1, 20.9], 7);
+      const mobileStart = shouldUseMobileLayout();
+      map = L.map('map', {
+        crs: L.CRS.EPSG3857,
+        maxZoom: MAX_MAP_ZOOM,
+        doubleClickZoom: false,
+        zoomSnap: mobileStart ? 1 : 0.01
+      }).setView([52.1, 20.9], mobileStart ? 7 : MAX_MAP_ZOOM * 0.30);
       window.map = map;
       setupZoomPercentageControl();
       map.whenReady(() => {
