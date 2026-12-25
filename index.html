@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-25 v.0.741';
+    const BUILD_VERSION = '2026-12-25 v.0.742';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -2027,6 +2027,10 @@ body.mobile-layout .popup-description.scrollable {
   border-radius: 50%;
   animation: spin .9s linear infinite;
 }
+.map-tile-status-item.is-warning {
+  color: #ffe2a1;
+  border: 1px solid #d6a64c;
+}
 .map-tile-status-item.is-error {
   color: #ffb4b4;
   border: 1px solid #e35d68;
@@ -3761,6 +3765,7 @@ body > .list-dropdown > :is(div, span) {
   <div id="ekran-logowania"><button id="loginBtn">Zaloguj się przez Google</button></div>
   <div id="map-tile-status">
     <div id="basemap-load-status" class="map-tile-status-item" role="status" hidden></div>
+    <div id="coverage-status" class="map-tile-status-item" role="status" hidden></div>
     <div id="shade-load-status" class="map-tile-status-item" role="status" hidden></div>
   </div>
   <div id="loading" aria-live="polite"><div class="loader"></div><div id="loadingPercent" class="loading-percent" aria-label="Postęp wczytywania">0%</div></div>
@@ -9847,6 +9852,8 @@ function emojiHtml(str, hue = 0) {
         }
       }
 
+      class BlankImageryError extends Error {}
+
       async function imageryBitmap(url, signal) {
         const cache = await imageryCache;
         const hit = await cache?.match(url).catch(() => null);
@@ -9860,7 +9867,7 @@ function emojiHtml(str, hue = 0) {
         const image = await createImageBitmap(blob);
         if (isWhiteOrtho(image)) {
           image.close();
-          throw new Error('Pusty kafel');
+          throw new BlankImageryError('Pusty kafel');
         }
         // Keep only verified opaque images. Transparent gaps may be filled later.
         if (!signal.aborted && !hasImageryGaps(image)) storeImagery(cache, url, blob, headers);
@@ -9918,11 +9925,14 @@ function emojiHtml(str, hue = 0) {
               } catch { /* Keep any available pixels from the selected month. */ }
               if (hasImageryGaps(tile)) tile.dataset.incomplete = 'true';
             } else if (error) {
+              if (error instanceof BlankImageryError) tile.dataset.blankOrtho = 'true';
+              else tile.dataset.requestError = 'true';
               // Skip a second slow WMS render when a standard WMTS tile is available.
               const retry = fallback ? fallback.getTileUrl(coords)
                 : url.replace(/(WIDTH|HEIGHT)=\d+/g, '$1=' + (tile.width + 1));
               await draw(retry);
               if (fallback) tile.dataset.orthoFallback = 'true';
+              else delete tile.dataset.blankOrtho;
               error = null;
             }
             if (error) throw error;
@@ -9933,7 +9943,10 @@ function emojiHtml(str, hue = 0) {
             catch (e) { failure = e; }
             pending.delete(tile);
             if (signal.aborted) return;
-            if (failure) tile.dataset.orthoFailed = 'true';
+            if (failure) {
+              tile.dataset.orthoFailed = 'true';
+              if (!(failure instanceof BlankImageryError)) tile.dataset.requestError = 'true';
+            }
             tile.complete = true;
             done(failure, tile);
           };
@@ -11636,7 +11649,15 @@ function emojiHtml(str, hue = 0) {
 
       map.on('layeradd', ({ layer }) => deferTilesDuringZoom(layer));
       map.on('layerremove', ({ layer }) => deferredTileLayers.delete(layer));
+      map.on('movestart', clearCoverage);
+      function refreshOrthoCoverage() {
+        if (!zoomTilesPaused && baseLayer && !cancelPendingBase && !baseParts(baseLayer).some(part => part.isLoading())) {
+          clearCoverage();
+          checkOrthoCoverage(baseLayer, getBasemapName(currentBase));
+        }
+      }
       map.on('moveend', () => {
+        refreshOrthoCoverage();
         const { x, y } = map.getSize();
         recordMapTileDebug('Zmiana widoku', { zoom: map.getZoom(), width: x, height: y });
       });
@@ -11656,6 +11677,7 @@ function emojiHtml(str, hue = 0) {
             if (map.hasLayer(layer)) layer._setView(center, zoom);
           }
           deferredTileLayers.clear();
+          refreshOrthoCoverage();
         }, 250);
       });
 
@@ -11665,6 +11687,98 @@ function emojiHtml(str, hue = 0) {
         }
         bringActiveMapOverlaysToFront();
       }
+
+      // A white GetMap response alone does not establish missing coverage.
+      function parseOrthoCoverage(kind, text) {
+        if (kind === 'high') {
+          const data = JSON.parse(text);
+          if (data.type !== 'FeatureCollection' || data.features?.length !== 1) return 'unknown';
+          const props = data.features[0].properties;
+          const channels = ['Red', 'Green', 'Blue'].map(key => props?.[key]);
+          if (channels.every(value => value === 'NoData')) return 'absent';
+          return channels.every(value => /^\d+$/.test(value)) ? 'present' : 'unknown';
+        }
+        const xml = new DOMParser().parseFromString(text, 'application/xml');
+        const root = xml.documentElement;
+        if (xml.querySelector('parsererror, ServiceException, ExceptionReport')) return 'unknown';
+        if (kind === 'true') {
+          if (root.localName !== 'msGMLOutput') return 'unknown';
+          if (root.querySelector('Skorowidze_feature')) return 'present';
+        } else {
+          if (root.localName !== 'FeatureInfoResponse') return 'unknown';
+          // Standard may return only the low-resolution Sentinel overview.
+          const records = [...root.getElementsByTagNameNS('*', 'FIELDS')];
+          if (records.some(row => /^\d+$/.test(row.getAttribute('idorto')))) return 'present';
+        }
+        return !root.children.length && !root.textContent.trim() ? 'absent' : 'unknown';
+      }
+
+      function orthoCoverageQuery(layer, center) {
+        const name = layer.wmsParams.layers;
+        const kind = name === 'PrawdziwaOrtofotomapa' ? 'true'
+          : layer._url.includes('/HighResolution') ? 'high' : 'standard';
+        const queryLayer = kind === 'true' ? 'Skorowidze' : name;
+        const { x, y } = L.CRS.EPSG3857.project(center);
+        const url = new URL(layer._url);
+        url.search = new URLSearchParams({
+          SERVICE: 'WMS', VERSION: '1.3.0', REQUEST: 'GetFeatureInfo',
+          LAYERS: queryLayer, QUERY_LAYERS: queryLayer, STYLES: '', CRS: 'EPSG:3857',
+          BBOX: [x - 200, y - 200, x + 200, y + 200].join(','),
+          WIDTH: 257, HEIGHT: 257, I: 128, J: 128, FORMAT: 'image/png',
+          INFO_FORMAT: kind === 'true' ? 'application/vnd.ogc.gml'
+            : kind === 'high' ? 'application/geojson' : 'text/xml'
+        });
+        if (layer.wmsParams.time) url.searchParams.set('TIME', layer.wmsParams.time);
+        if (kind === 'standard') url.searchParams.set('FEATURE_COUNT', '20');
+        return { kind, url };
+      }
+
+      let coverageRequest;
+      function clearCoverage() {
+        coverageRequest?.abort();
+        coverageRequest = null;
+        setTileLoadStatus('coverage-status', '');
+      }
+
+      function checkOrthoCoverage(layer, name) {
+        if (!layer.wmsParams || !layer._url.includes('/PZGIK/ORTO/WMS/') || layer._tileZoom == null) return;
+        const center = map.getCenter();
+        const point = map.project(center, layer._tileZoom).floor();
+        const size = layer.getTileSize().x;
+        const coords = point.divideBy(size).floor();
+        coords.z = layer._tileZoom;
+        const tile = layer._tiles[layer._tileCoordsToKey(coords)]?.el;
+        if (!tile || layer.getTileUrl(coords).startsWith('data:')) return;
+        const trueOrtho = layer.wmsParams.layers === 'PrawdziwaOrtofotomapa';
+        const transparent = trueOrtho && !tile.dataset.orthoFailed &&
+          tile.getContext('2d').getImageData(point.x % size, point.y % size, 1, 1).data[3] === 0;
+        if (!transparent && !tile.dataset.blankOrtho) return;
+
+        const controller = new AbortController();
+        coverageRequest = controller;
+        const { signal } = controller;
+        const { kind, url } = orthoCoverageQuery(layer, center);
+        const timer = setTimeout(async () => {
+          setTileLoadStatus('coverage-status', 'loading', 'Sprawdzam dostępność zdjęć w środku mapy…');
+          let result = 'unknown';
+          try {
+            const text = await fetchImagery(url, signal, response => response.text());
+            result = parseOrthoCoverage(kind, text);
+          } catch { /* A failed query says nothing about coverage. */ }
+          if (signal.aborted || layer !== baseLayer || cancelPendingBase) return;
+          const label = layer.wmsParams.time ? `${name} (${layer.wmsParams.time})` : name;
+          const replacement = transparent ? ' Podkład zastępczy to Orto Standard.' : '';
+          if (result === 'absent') {
+            setTileLoadStatus('coverage-status', 'warning', `${label} — brak zdjęcia w środku mapy.${replacement}`);
+          } else if (result === 'present') {
+            setTileLoadStatus('coverage-status', 'error', `${label} — Geoportal wskazuje zdjęcie w środku mapy, ale nie zwrócił obrazu.`);
+          } else {
+            setTileLoadStatus('coverage-status', 'warning', `${label} — nie udało się potwierdzić dostępności zdjęcia w środku mapy.`);
+          }
+        }, 350);
+        signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+      }
+
 
       function baseParts(layer) {
         return layer.overview ? [layer, layer.overview] : [layer];
@@ -11679,7 +11793,13 @@ function emojiHtml(str, hue = 0) {
         const tiles = parts.flatMap(part => Object.values(part._tiles || {}).filter(t => t.current));
         const month = tiles.find(t => t.el.dataset.previousMonth)?.el.dataset.previousMonth;
         const note = month ? ` Część zdjęć pochodzi z poprzedniego miesiąca (${month}).` : '';
-        if (tiles.some(t => t.el.dataset.incomplete || t.el.dataset.orthoFailed) || failed) {
+        const ortho = layer._url?.includes('/PZGIK/ORTO/');
+        if (ortho && tiles.some(t => t.el.dataset.requestError)) {
+          const fallback = tiles.some(t => t.el.dataset.orthoFallback) ? ' Część widoku zastępuje Orto Standard (WMTS).' : '';
+          setBasemapLoadStatus('error', `Błąd pobierania części kafelków „${name}”.${fallback}`);
+        } else if (ortho && tiles.some(t => t.el.dataset.orthoFailed)) {
+          setBasemapLoadStatus('warning', `Geoportal zwrócił puste kafelki „${name}”.`);
+        } else if (tiles.some(t => t.el.dataset.incomplete || t.el.dataset.orthoFailed) || failed) {
           setBasemapLoadStatus('error', `Brak części zdjęć lub błąd pobierania bazy „${name}”.${note}`);
         } else if (month) {
           setBasemapLoadStatus('warning', `Copernicus • uzupełniono zdjęciami z poprzedniego miesiąca (${month}).`);
@@ -11742,7 +11862,11 @@ function emojiHtml(str, hue = 0) {
       }
 
       function setBasemapLoadStatus(state, message = '') {
+        clearCoverage();
         setTileLoadStatus('basemap-load-status', state, message);
+        if (state !== 'loading' && baseLayer && !cancelPendingBase && map.hasLayer(baseLayer)) {
+          checkOrthoCoverage(baseLayer, getBasemapName(currentBase));
+        }
       }
 
       function setTileLoadStatus(id, state, message = '') {
@@ -11752,6 +11876,7 @@ function emojiHtml(str, hue = 0) {
         }
         status.classList.toggle('is-loading', state === 'loading');
         status.classList.toggle('is-error', state === 'error');
+        status.classList.toggle('is-warning', state === 'warning');
         status.textContent = message;
         status.hidden = !message;
       }

@@ -129,3 +129,26 @@ test('archive uses the saved available date before adding tiles without a redraw
   await prepare('archive', { _url: 'url', setParams(p, skip) { params = [p.time, skip]; } });
   assert.deepEqual(params, ['2026-10-01', true]);
 });
+
+test('HighRes coverage requires explicit NoData for every band', () => {
+  const parse = vm.runInNewContext(extract('function parseOrthoCoverage', 'function orthoCoverageQuery') + 'parseOrthoCoverage');
+  const probe = properties => parse('high', JSON.stringify({ type: 'FeatureCollection', features: [{ properties }] }));
+  assert.equal(probe({ Red: 'NoData', Green: 'NoData', Blue: 'NoData' }), 'absent');
+  assert.equal(probe({ Red: 0, Green: '100', Blue: '255' }), 'present');
+  assert.equal(probe({ Red: 'NoData' }), 'unknown');
+  assert.equal(parse('high', '{"type":"FeatureCollection","features":[]}'), 'unknown');
+});
+
+test('coverage check uses the archive date and the True Ortho index', () => {
+  const query = vm.runInNewContext(extract('function orthoCoverageQuery', 'let coverageRequest') + 'orthoCoverageQuery', {
+    URL, URLSearchParams, L: { CRS: { EPSG3857: { project: p => p } } }
+  });
+  const point = {x: 400, y: 800};
+  const archive = query({ _url: 'https://example.org/HighResolutionTime', wmsParams: { layers: 'Image', time: '2026-03-01' } }, point);
+  assert.equal(archive.url.searchParams.get('TIME'), '2026-03-01');
+  assert.equal(archive.url.searchParams.get('QUERY_LAYERS'), 'Image');
+  assert.equal(archive.url.searchParams.get('BBOX'), '200,600,600,1000');
+  const ortho = query({ _url: 'https://example.org/TrueOrtho', wmsParams: { layers: 'PrawdziwaOrtofotomapa' } }, point);
+  assert.equal(ortho.url.searchParams.get('QUERY_LAYERS'), 'Skorowidze');
+  assert.equal(ortho.url.searchParams.has('TIME'), false);
+});
