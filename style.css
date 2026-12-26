@@ -2018,17 +2018,26 @@ html body .mobile-pin-actions {
   font-size: 13px;
 }
 .rating-buttons { display: inline-flex; max-width: 100%; }
-html body .leaflet-popup .popup-container .rating-stars,
-html body .leaflet-popup .popup-container .rating-stars > span,
 .rating-stars {
-  font-size: 28px !important;
-}
-.rating-stars {
-  color: #aeb7c6;
+  display: inline-flex;
   vertical-align: middle;
-  white-space: nowrap;
+  gap: 14px;
+  margin-inline: 7px;
 }
-.rating-stars > span { color: #ffc34b; }
+.rating-star {
+  display: block;
+  width: 22px;
+  height: 22px;
+  fill: rgba(174, 183, 198, 0.06);
+  stroke: #aeb7c6;
+  stroke-width: 1.55;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.rating-star.filled {
+  fill: #ffc34b;
+  stroke: #ffc34b;
+}
 .pin-rating .rating-buttons > button,
 #mobilePinModal .pin-rating .rating-buttons > button {
   flex: 1 1 36px;
@@ -2040,11 +2049,8 @@ html body .leaflet-popup .popup-container .rating-stars > span,
   background: transparent;
   border: 0;
   box-shadow: none;
-  color: #aeb7c6;
-  font-size: 28px !important;
-  line-height: 1;
+  display: grid;
+  place-items: center;
   cursor: pointer;
 }
-.pin-rating .rating-buttons > button.filled,
-#mobilePinModal .pin-rating .rating-buttons > button.filled { color: #ffc34b; }
 .pin-rating .rating-buttons > button:focus-visible { outline: 2px solid #ffc34b; }

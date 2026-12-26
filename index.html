@@ -12,11 +12,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-26 v.0.757';
+    const BUILD_VERSION = '2026-12-26 v.0.758';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-12-26-v0.757" />
+  <link rel="stylesheet" href="style.css?v=2026-12-26-v0.758" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
@@ -9795,9 +9795,20 @@ function emojiHtml(str, hue = 0) {
       return Number.isInteger(value) && value >= 1 && value <= 5 ? value : null;
     }
 
+    function ratingStar(filled = false) {
+      return `<svg class="rating-star${filled ? ' filled' : ''}" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M10.65 3.42 Q12 .8 13.35 3.42 L15.25 7.2 Q15.5 7.7 16.08 7.8
+          L20.28 8.45 Q23.1 8.9 21.08 10.96 L18.04 13.98 Q17.62 14.4 17.73 15
+          L18.42 19.2 Q18.9 22.1 16.32 20.76 L12.55 18.8 Q12 18.52 11.45 18.8
+          L7.68 20.76 Q5.1 22.1 5.58 19.2 L6.27 15 Q6.38 14.4 5.96 13.98
+          L2.92 10.96 Q.9 8.9 3.72 8.45 L7.92 7.8 Q8.5 7.7 8.75 7.2 Z"/>
+      </svg>`;
+    }
+
     function pinRatingSummary(value) {
       const n = normalizePinRating(value) || 0;
-      return `<span class="rating-stars" role="img" aria-label="${n} z 5"><span>${'★'.repeat(n)}</span>${'☆'.repeat(5 - n)}</span>`;
+      const stars = Array.from({ length: 5 }, (_, i) => ratingStar(i < n)).join('');
+      return `<span class="rating-stars" role="img" aria-label="${n ? n + ' z 5' : 'Bez oceny'}">${stars}</span>`;
     }
 
     function setupPinRating(wrapper, initial) {
@@ -9810,14 +9821,14 @@ function emojiHtml(str, hue = 0) {
       function select(value) {
         row.rating = normalizePinRating(value);
         Array.from(buttons.children).forEach((button, i) => {
-          button.classList.toggle('filled', i < row.rating);
-          button.textContent = i < row.rating ? '★' : '☆';
+          button.firstElementChild.classList.toggle('filled', i < row.rating);
           button.setAttribute('aria-pressed', String(row.rating === i + 1));
         });
       }
       for (let n = 1; n <= 5; n++) {
         const button = document.createElement('button');
         button.type = 'button';
+        button.innerHTML = ratingStar();
         button.title = n + ' z 5 — ponowne kliknięcie usuwa ocenę';
         button.setAttribute('aria-label', button.title);
         button.addEventListener('click', () => select(row.rating === n ? null : n));
