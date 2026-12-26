@@ -12,11 +12,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-26 v.0.763';
+    const BUILD_VERSION = '2026-12-26 v.0.764';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-12-26-v0.763" />
+  <link rel="stylesheet" href="style.css?v=2026-12-26-v0.764" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
@@ -6624,10 +6624,23 @@ function slugify(str) {
           default: return an.localeCompare(bn);
         }
       });
-      sorted.forEach(pin => listEl.appendChild(createSidebarPinElement(pin, layerName)));
+      // Na telefonie pomijaj układ i malowanie odległych grup wierszy.
+      const grouped = sorted.length > 100 && document.body.classList.contains('mobile-layout');
+      const groupSize = 40;
+      let parent = listEl;
+      const items = sorted.map((pin, index) => {
+        if (grouped && index % groupSize === 0) {
+          parent = document.createElement('div');
+          parent.className = 'sidebar-pin-group';
+          parent.style.containIntrinsicHeight = 'auto ' + Math.min(groupSize, sorted.length - index) * 32 + 'px';
+          listEl.appendChild(parent);
+        }
+        const item = createSidebarPinElement(pin, layerName);
+        parent.appendChild(item);
+        return item;
+      });
       listEl.dataset.rendered = '1';
       listEl.dataset.searchQuery = searchQuery;
-      const items = Array.from(listEl.querySelectorAll('.pinezka'));
       if (layerDomRefs[layerName]) {
         layerDomRefs[layerName].items = items;
       }
@@ -17976,48 +17989,6 @@ function getTripPointEmoji(p) {
         .filter(main => selectedMainCategories.has(main))
         .map(main => ({ main, title: mainCategoryLabel(main), layers: layersByMainCategory[main] || [] }));
       updatePinTotalCounter();
-      const buildLayerPinList = (nazwa, listaP) => {
-        const pinListStartTs = performance.now();
-        listaP.innerHTML = '';
-        const sorted = warstwy[nazwa].lista.slice().filter(p => {
-          return pinMatchesAllFilters(p, true);
-        }).sort((a, b) => {
-          const ad = a.dataDodania ? new Date(a.dataDodania).getTime() : 0;
-          const bd = b.dataDodania ? new Date(b.dataDodania).getTime() : 0;
-          const an = a.nazwa || '';
-          const bn = b.nazwa || '';
-          switch (sortMode) {
-            case 'dateAsc': return ad - bd;
-            case 'dateDesc': return bd - ad;
-            case 'nameDesc': return bn.localeCompare(an);
-            case 'nameAsc':
-            default: return an.localeCompare(bn);
-          }
-        });
-        sorted.forEach(p => {
-          const el = document.createElement("div");
-          el.className = "pinezka";
-          el.dataset.pinId = String(p.id);
-          const dispEmoji = sidebarEmojiForPin(p, nazwa);
-          const nameRow = document.createElement('div');
-          nameRow.className = 'pin-name-row';
-          const nameSpan = document.createElement('span');
-          nameSpan.className = 'pin-title';
-          nameSpan.innerHTML = (dispEmoji ? pinListEmojiHtml(dispEmoji, p, nazwa) : '') + `<span class="pin-title-text">${p.nazwa || ''}</span>`;
-          const pinEditBtn = document.createElement('button');
-          pinEditBtn.type = 'button';
-          pinEditBtn.className = 'pin-edit-btn';
-          pinEditBtn.title = 'Edytuj pinezkę';
-          pinEditBtn.innerHTML = '✎';
-          pinEditBtn.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); edytuj(p.id, p.lat, p.lng); });
-          nameRow.appendChild(nameSpan); nameRow.appendChild(pinEditBtn); el.appendChild(nameRow);
-          appendPinPlanItems(el, p);
-          el.addEventListener('click', e => { const sel = handlePinSelectionClick(e, p, el); if (!sel) openPinFromList(p, el); });
-          p.el = el;
-          listaP.appendChild(el);
-        });
-        updatePerformanceDebug('sidebar pin list render on demand', performance.now() - pinListStartTs);
-      };
       const renderLayer = (nazwa, idx, sectionLayers) => {
         const div = document.createElement("div");
         div.className = "warstwa";
@@ -18151,10 +18122,7 @@ function getTripPointEmoji(p) {
         if (warstwy[nazwa].collapsed) {
           listaP.classList.add("ukryta");
         } else {
-          buildLayerPinList(nazwa, listaP);
-          listaP.dataset.rendered = '1';
-          listaP.dataset.searchQuery = '';
-          layerDomRefs[nazwa].items = Array.from(listaP.querySelectorAll('.pinezka'));
+          renderSidebarPinList(nazwa, listaP);
         }
         let layerCollapseLoading = false;
         const showLayerLoading = () => {
@@ -18170,7 +18138,7 @@ function getTripPointEmoji(p) {
         const renderLayerPinListAfterPaint = () => new Promise(resolve => {
           requestAnimationFrame(() => {
             setTimeout(() => {
-              buildLayerPinList(nazwa, listaP);
+              renderSidebarPinList(nazwa, listaP);
               resolve();
             }, 0);
           });
@@ -18190,9 +18158,6 @@ function getTripPointEmoji(p) {
             showLayerLoading();
             try {
               await renderLayerPinListAfterPaint();
-              listaP.dataset.rendered = '1';
-              listaP.dataset.searchQuery = '';
-              layerDomRefs[nazwa].items = Array.from(listaP.querySelectorAll('.pinezka'));
             } finally {
               layerCollapseLoading = false;
               hideLayerLoading();

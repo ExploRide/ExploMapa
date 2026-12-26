@@ -2084,3 +2084,10 @@ html body .mobile-pin-actions {
   box-sizing: border-box;
   margin-inline: 0;
 }
+
+body.mobile-layout .sidebar-pin-group {
+  content-visibility: auto;
+}
+body.mobile-layout .mobile-panel-arrow {
+  touch-action: manipulation;
+}
