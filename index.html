@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-25 v.0.749';
+    const BUILD_VERSION = '2026-12-26 v.0.750';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -15482,8 +15482,15 @@ function showRoutePopup(pinId, tr, latlng) {
       async function executeSearch(q) {
         try {
           let result = null;
-          const coordinateResult = parseCoordinateInput(q);
-          if (coordinateResult) {
+          const plus = extractPlusCodeParts(q);
+          const coordinateResult = plus ? null : parseCoordinateInput(q);
+          if (plus) {
+            result = await resolvePlusCode(plus);
+            if (!result) {
+              alert('Nie można jednoznacznie ustalić miejsca. Podaj pełny Plus Code lub dopisz miejscowość i gminę.');
+              return;
+            }
+          } else if (coordinateResult) {
             const exactPin = findExactCoordinatePin(coordinateResult[0], coordinateResult[1]);
             if (exactPin) {
               if (shouldNormalizeCoordinateDisplay(q)) input.value = formatCoordinatePair(coordinateResult[0], coordinateResult[1]);
@@ -15559,7 +15566,7 @@ function showRoutePopup(pinId, tr, latlng) {
         if (!suggestions) return;
         const requestSeq = ++geosearchSuggestionRequestSeq;
         if (!q) { suggestions.style.display = 'none'; return; }
-        if (isLikelyCoordinateInput(q)) { suggestions.style.display = 'none'; return; }
+        if (extractPlusCodeParts(q) || isLikelyCoordinateInput(q)) { suggestions.style.display = 'none'; return; }
         debounce = setTimeout(() => {
           const pinMatches = findPinSuggestions(q, 5);
           fetchNominatimSuggestions(q, 5)
@@ -15661,9 +15668,39 @@ function showRoutePopup(pinId, tr, latlng) {
       return /^[23456789CFGHJMPQRVWX]{8}\+[23456789CFGHJMPQRVWX]{2,}$/i.test(normalized);
     }
 
-    function isLikelyPlusCode(value) {
-      const parts = extractPlusCodeParts(value);
-      return Boolean(parts?.code);
+    async function resolvePlusCode({ code, localityHint }) {
+      const separator = code.indexOf('+');
+      if (separator % 2 || code.includes('0') || code.length > 16) return null;
+      let full = code;
+      if (!isFullPlusCode(code)) {
+        if (!localityHint) return null;
+        const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=10&q=${encodeURIComponent(localityHint)}`);
+        if (!response.ok) throw new Error('Błąd wyszukiwania miejscowości');
+        const places = await response.json();
+        // OLC shortening uses a safety margin of 0.3 of the omitted cell size.
+        const limit = 0.3 * 20 ** (2 - (OLC_SEPARATOR_POSITION - separator) / 2);
+        const matches = new Map();
+        for (const place of places) {
+          const lat = parseFloat(place.lat);
+          const lng = parseFloat(place.lon);
+          const candidate = recoverNearestPlusCode(code, lat, lng);
+          const point = decodeFullPlusCode(candidate);
+          if (!point) continue;
+          const dy = Math.abs(point.latCenter - lat);
+          const delta = Math.abs(point.lngCenter - lng);
+          const dx = Math.min(delta, 360 - delta);
+          if (Math.max(dx, dy) >= limit) continue;
+          const distance = Math.hypot(dy, dx * Math.cos(lat * Math.PI / 180));
+          matches.set(candidate, Math.min(distance, matches.get(candidate) ?? Infinity));
+        }
+        // Don't guess between similarly close, distinct locations.
+        const [best, next] = [...matches].sort((a, b) => a[1] - b[1]);
+        if (!best || (next && next[1] <= 2 * best[1])) return null;
+        full = best[0];
+      }
+      const point = decodeFullPlusCode(full);
+      if (!point || Math.abs(point.latCenter) > 90 || Math.abs(point.lngCenter) > 180) return null;
+      return { lat: point.latCenter, lng: point.lngCenter, label: localityHint ? `${code} ${localityHint}` : code };
     }
 
     function recoverNearestPlusCode(shortCode, referenceLat, referenceLng) {
@@ -15689,7 +15726,8 @@ function showRoutePopup(pinId, tr, latlng) {
       else if (referenceLat - resolution / 2 > lat) lat += resolution;
       if (referenceLng + resolution / 2 < lng) lng -= resolution;
       else if (referenceLng - resolution / 2 > lng) lng += resolution;
-      return encodePlusCode(lat, lng, recovered.length - 1);
+      // Only reconstruct the missing prefix. Re-encoding the suffix loses grid digits.
+      return encodePlusCode(lat, lng).slice(0, prefixLength) + normalized;
     }
 
     function encodePlusCode(lat, lng, codeLength = 10) {
@@ -15765,6 +15803,9 @@ function showRoutePopup(pinId, tr, latlng) {
       const q = (query || '').trim();
       if (!q) return null;
 
+      const plus = extractPlusCodeParts(q);
+      if (plus) return resolvePlusCode(plus);
+
       const coords = parseCoordinateInput(q);
       if (coords) {
         return { lat: coords[0], lng: coords[1], label: formatCoordinatePair(coords[0], coords[1]), isCoordinateInput: true };
@@ -15772,66 +15813,6 @@ function showRoutePopup(pinId, tr, latlng) {
 
       if (isLikelyCoordinateInput(q)) {
         return null;
-      }
-
-      if (isLikelyPlusCode(q)) {
-        const plusParts = extractPlusCodeParts(q);
-        const normalized = plusParts?.code || normalizePlusCode(q);
-        const hasLocalityHint = Boolean(plusParts?.localityHint);
-        const shortWithoutHint = !isFullPlusCode(normalized) && !hasLocalityHint;
-
-        if (!shortWithoutHint) {
-          try {
-            const plusResponse = await fetch(`https://plus.codes/api?address=${encodeURIComponent(q)}`);
-            const plusData = await plusResponse.json();
-            const location = plusData?.geometry?.location;
-            if (Number.isFinite(location?.lat) && Number.isFinite(location?.lng)) {
-              return {
-                lat: location.lat,
-                lng: location.lng,
-                label: plusData?.plus_code?.compound_code || plusData?.plus_code?.global_code || q
-              };
-            }
-          } catch (plusError) {
-            console.warn('Plus code API unavailable, fallback to local decode', plusError);
-          }
-        }
-
-        if (hasLocalityHint && !isFullPlusCode(normalized)) {
-          try {
-            const hintResp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(plusParts.localityHint)}`);
-            const hintData = await hintResp.json();
-            const hint = hintData?.[0];
-            if (hint) {
-              const recoveredCode = recoverNearestPlusCode(normalized, parseFloat(hint.lat), parseFloat(hint.lon));
-              const recoveredDecoded = decodeFullPlusCode(recoveredCode);
-              if (recoveredDecoded) {
-                return {
-                  lat: recoveredDecoded.latCenter,
-                  lng: recoveredDecoded.lngCenter,
-                  label: `${normalized} ${plusParts.localityHint}`
-                };
-              }
-            }
-          } catch (hintError) {
-            console.warn('Plus code locality recovery failed', hintError);
-          }
-        }
-
-        if (isFullPlusCode(normalized)) {
-          const decoded = decodeFullPlusCode(normalized);
-          if (decoded) {
-            return {
-              lat: decoded.latCenter,
-              lng: decoded.lngCenter,
-              label: normalized
-            };
-          }
-        }
-
-        if (shortWithoutHint) {
-          return null;
-        }
       }
 
       const queries = buildAddressSearchQueries(q);
