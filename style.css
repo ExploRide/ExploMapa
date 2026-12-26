@@ -2028,10 +2028,10 @@ html body .mobile-pin-actions {
   display: block;
   width: 22px;
   height: 22px;
-  fill: rgba(174, 183, 198, 0.06);
+  fill: #aeb7c610;
   stroke: #aeb7c6;
-  stroke-width: 1.55;
-  stroke-linejoin: round;
+  stroke-width: 1.45;
+  stroke-linejoin: miter;
   pointer-events: none;
 }
 .rating-star.filled {
