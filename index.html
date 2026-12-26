@@ -12,11 +12,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-26 v.0.756';
+    const BUILD_VERSION = '2026-12-26 v.0.757';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-12-26-v0.756" />
+  <link rel="stylesheet" href="style.css?v=2026-12-26-v0.757" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
@@ -13163,7 +13163,6 @@ function zaladujPinezkiZFirestore() {
         closeBtn.type = 'button';
         closeBtn.id = 'mobileCustomFormCancel';
         closeBtn.textContent = 'Anuluj';
-        closeBtn.style.marginLeft = '8px';
         closeBtn.addEventListener('click', cleanup);
         const saveBtnInForm = formContainer.querySelector('button[onclick^="zapiszLokalnie("]');
         if (saveBtnInForm && saveBtnInForm.parentNode) {
@@ -14004,7 +14003,10 @@ function zaladujPinezkiZFirestore() {
       saveLayerCollapseStates(states);
     }
 
+    // Na telefonie zachowujemy zmiany tylko do przeładowania strony.
+    let mobileLayerVisibility = {};
     function loadLayerVisibilityStates() {
+      if (shouldUseMobileLayout()) return { ...mobileLayerVisibility };
       try {
         const stored = JSON.parse(localStorage.getItem(LAYER_VISIBILITY_STORAGE_KEY));
         if (stored && typeof stored === 'object') {
@@ -14015,6 +14017,10 @@ function zaladujPinezkiZFirestore() {
     }
 
     function saveLayerVisibilityStates(states) {
+      if (shouldUseMobileLayout()) {
+        mobileLayerVisibility = { ...states };
+        return;
+      }
       localStorage.setItem(LAYER_VISIBILITY_STORAGE_KEY, JSON.stringify(states));
     }
 

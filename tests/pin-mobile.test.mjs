@@ -138,3 +138,26 @@ test('show restores disabled pin layers and preserves a partial selection on the
   assert.equal(warstwy.a.layer.attached, true);
   assert.equal(warstwy.b.layer.attached, false);
 });
+
+test('mobile visibility resets on reload without overwriting desktop preferences', () => {
+  const storage = new Map([['warstwaVisibility', '{"A":true,"B":false}']]);
+  function openPage(mobile) {
+    const ctx = {
+      shouldUseMobileLayout: () => mobile,
+      LAYER_VISIBILITY_STORAGE_KEY: 'warstwaVisibility',
+      localStorage: {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value)}
+    };
+    runInNewContext(section('let mobileLayerVisibility', 'function persistAllLayerVisibilityStates'), ctx);
+    return ctx;
+  }
+  const phone = openPage(true);
+  assert.deepEqual({...phone.loadLayerVisibilityStates()}, {});
+  phone.setLayerVisibilityState('A', false);
+  phone.setLayerVisibilityState('B', true);
+  assert.deepEqual({...phone.loadLayerVisibilityStates()}, {A: false, B: true});
+  assert.deepEqual({...openPage(true).loadLayerVisibilityStates()}, {});
+  const desktop = openPage(false);
+  assert.deepEqual({...desktop.loadLayerVisibilityStates()}, {A: true, B: false});
+  desktop.setLayerVisibilityState('A', false);
+  assert.equal(openPage(false).loadLayerVisibilityStates().A, false);
+});

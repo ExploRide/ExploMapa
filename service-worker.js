@@ -15,7 +15,7 @@ const tileCacheStats = {
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=2026-12-26-v0.756',
+  './style.css?v=2026-12-26-v0.757',
   './offline-uploads.js?v=2026-05-26-savefix-1',
   './pin-import.js?v=2026-11-23-0693',
   './firestore-setup.js?v=2026-05-26-savefix-1',

@@ -774,6 +774,52 @@ html body .leaflet-popup-close-button {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8) !important;
 }
 
+/* Przycisk Leaflet pozostaje poza przewijaną treścią pinezki. */
+.leaflet-popup:has(.popup-edit-pin-btn) {
+  --pin-close-size: 30px;
+  --pin-close-icon: 16px;
+}
+@media (max-width: 700px), (pointer: coarse) {
+  .leaflet-popup:has(.popup-edit-pin-btn) {
+    --pin-close-size: 40px;
+    --pin-close-icon: 21px;
+  }
+}
+.leaflet-popup:has(.popup-edit-pin-btn) > a.leaflet-popup-close-button {
+  top: -10px;
+  right: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--pin-close-size);
+  height: var(--pin-close-size);
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #484e5e;
+  background: #2a2f3d;
+  box-shadow: 0 2px 6px #0005;
+  z-index: 2;
+}
+.leaflet-popup:has(.popup-edit-pin-btn) > .leaflet-popup-close-button span {
+  display: none;
+}
+.leaflet-popup:has(.popup-edit-pin-btn) > .leaflet-popup-close-button::before,
+.leaflet-popup:has(.popup-edit-pin-btn) > .leaflet-popup-close-button::after {
+  content: "";
+  grid-area: 1 / 1;
+  width: var(--pin-close-icon);
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.leaflet-popup:has(.popup-edit-pin-btn) > .leaflet-popup-close-button::after {
+  transform: rotate(-45deg);
+}
+.leaflet-popup .popup-card-header:has(.popup-edit-pin-btn) {
+  padding-right: calc(var(--pin-close-size) - 6px);
+}
+
 html body .popup-container {
   box-sizing: border-box;
   position: relative;
@@ -1451,6 +1497,7 @@ html body .edit-popup .edit-popup-action-row {
 
 html body .edit-popup .edit-popup-action-row button,
 html body .edit-popup .edit-popup-save-btn,
+html body .edit-popup #mobileCustomFormCancel,
 html body .edit-popup .edit-popup-plan-btn {
   min-height: 34px;
   border-radius: 8px;
@@ -1462,7 +1509,8 @@ html body .edit-popup .edit-popup-delete-btn {
   width: 100%;
 }
 
-html body .edit-popup .edit-popup-save-btn {
+html body .edit-popup .edit-popup-save-btn,
+html body .edit-popup #mobileCustomFormCancel {
   width: 100%;
 }
 
@@ -1970,9 +2018,13 @@ html body .mobile-pin-actions {
   font-size: 13px;
 }
 .rating-buttons { display: inline-flex; max-width: 100%; }
+html body .leaflet-popup .popup-container .rating-stars,
+html body .leaflet-popup .popup-container .rating-stars > span,
+.rating-stars {
+  font-size: 28px !important;
+}
 .rating-stars {
   color: #aeb7c6;
-  font-size: 28px !important;
   vertical-align: middle;
   white-space: nowrap;
 }
