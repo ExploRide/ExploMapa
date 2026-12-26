@@ -776,17 +776,17 @@ html body .leaflet-popup-close-button {
 
 /* Przycisk Leaflet pozostaje poza przewijaną treścią pinezki. */
 .leaflet-popup:has(.popup-edit-pin-btn) {
-  --pin-close-size: 30px;
+  --pin-close-size: 26px;
   --pin-close-icon: 16px;
 }
 @media (max-width: 700px), (pointer: coarse) {
   .leaflet-popup:has(.popup-edit-pin-btn) {
-    --pin-close-size: 40px;
-    --pin-close-icon: 21px;
+    --pin-close-size: 32px;
+    --pin-close-icon: 18px;
   }
 }
 .leaflet-popup:has(.popup-edit-pin-btn) > a.leaflet-popup-close-button {
-  top: -10px;
+  top: calc(8px - var(--pin-close-size));
   right: 0;
   display: grid;
   place-items: center;
@@ -815,9 +815,6 @@ html body .leaflet-popup-close-button {
 }
 .leaflet-popup:has(.popup-edit-pin-btn) > .leaflet-popup-close-button::after {
   transform: rotate(-45deg);
-}
-.leaflet-popup .popup-card-header:has(.popup-edit-pin-btn) {
-  padding-right: calc(var(--pin-close-size) - 6px);
 }
 
 html body .popup-container {
@@ -1406,6 +1403,7 @@ html body .popup-card-title-emoji {
 }
 
 html body .popup-card-title-text {
+  white-space: normal;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -2021,8 +2019,12 @@ html body .mobile-pin-actions {
 .rating-stars {
   display: inline-flex;
   vertical-align: middle;
-  gap: 14px;
-  margin-inline: 7px;
+  gap: 5px;
+  margin-inline: 4px;
+}
+.rating-stars .rating-star {
+  width: 14px;
+  height: 14px;
 }
 .rating-star {
   display: block;

@@ -162,3 +162,23 @@ test('mobile visibility resets on reload without overwriting desktop preferences
   desktop.setLayerVisibilityState('A', false);
   assert.equal(openPage(false).loadLayerVisibilityStates().A, false);
 });
+
+test('expanded layers last only until reload on mobile, independently of desktop', () => {
+  const storage = new Map();
+  function openPage(mobile) {
+    const ctx = {
+      shouldUseMobileLayout: () => mobile,
+      LAYER_COLLAPSE_STORAGE_KEY: 'warstwaCollapsed',
+      localStorage: {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value)}
+    };
+    runInNewContext(section('let mobileLayerCollapse', 'function persistAllLayerCollapseStates'), ctx);
+    return ctx;
+  }
+  openPage(false).setLayerCollapseState('Opuszczone Polska', false);
+  const phone = openPage(true);
+  assert.deepEqual({...phone.loadLayerCollapseStates()}, {});
+  phone.setLayerCollapseState('Zamki', false);
+  assert.equal(phone.loadLayerCollapseStates().Zamki, false);
+  assert.deepEqual({...openPage(true).loadLayerCollapseStates()}, {});
+  assert.deepEqual({...openPage(false).loadLayerCollapseStates()}, {'Opuszczone Polska': false});
+});

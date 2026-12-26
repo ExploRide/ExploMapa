@@ -12,11 +12,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-26 v.0.759';
+    const BUILD_VERSION = '2026-12-26 v.0.760';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-12-26-v0.759" />
+  <link rel="stylesheet" href="style.css?v=2026-12-26-v0.760" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
@@ -13974,7 +13974,9 @@ function zaladujPinezkiZFirestore() {
       }
     }
 
+    let mobileLayerCollapse = {};
     function loadLayerCollapseStates() {
+      if (shouldUseMobileLayout()) return { ...mobileLayerCollapse };
       try {
         const stored = JSON.parse(localStorage.getItem(LAYER_COLLAPSE_STORAGE_KEY));
         if (stored && typeof stored === 'object') {
@@ -13985,6 +13987,10 @@ function zaladujPinezkiZFirestore() {
     }
 
     function saveLayerCollapseStates(states) {
+      if (shouldUseMobileLayout()) {
+        mobileLayerCollapse = { ...states };
+        return;
+      }
       localStorage.setItem(LAYER_COLLAPSE_STORAGE_KEY, JSON.stringify(states));
     }
 
