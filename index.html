@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-26 v.0.752';
+    const BUILD_VERSION = '2026-12-26 v.0.753';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -9795,7 +9795,7 @@ function emojiHtml(str, hue = 0) {
     function pinRatingSummary(value) {
       const n = normalizePinRating(value);
       return n ? '<span class="rating-stars" role="img" aria-label="' + n + ' z 5">' +
-        '★'.repeat(n) + '☆'.repeat(5 - n) + '</span>' : 'nieznana';
+        '★'.repeat(n) + '☆'.repeat(5 - n) + '</span>' : 'brak';
     }
 
     function setupPinRating(wrapper, initial) {
@@ -9807,7 +9807,7 @@ function emojiHtml(str, hue = 0) {
       const buttons = row.querySelector('.rating-buttons');
       function select(value) {
         row.rating = normalizePinRating(value);
-        row.lastElementChild.textContent = row.rating ? row.rating + '/5' : 'nieznana';
+        row.lastElementChild.textContent = row.rating ? row.rating + '/5' : 'brak';
         Array.from(buttons.children).forEach((button, i) => {
           button.textContent = i < row.rating ? '★' : '☆';
           button.setAttribute('aria-pressed', String(row.rating === i + 1));

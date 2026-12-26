@@ -19,7 +19,7 @@ test('existing pins have unknown rating and valid stars survive the create paylo
   runInNewContext(section('function normalizePinRating', 'function setupPinRating') +
     section('function buildPinCreatePayload', 'async function queueAndSyncPinCreate'), ctx);
   for (const ocena of [undefined, null, 0, -1, 1.5, 6, '4']) {
-    assert.equal(ctx.pinRatingSummary(ocena), 'nieznana');
+    assert.equal(ctx.pinRatingSummary(ocena), 'brak');
     assert.equal(ctx.buildPinCreatePayload({ ocena }).ocena, null);
   }
   for (let ocena = 1; ocena <= 5; ocena++) {
