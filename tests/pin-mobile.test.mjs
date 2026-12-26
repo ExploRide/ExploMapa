@@ -11,7 +11,7 @@ function section(start, end) {
   return html.slice(a, b);
 }
 
-test('existing pins have unknown rating and valid stars survive the create payload', () => {
+test('existing pins show five empty stars and valid stars survive the create payload', () => {
   const ctx = {
     resolveLayerInfo: () => ({}), getPinMainCategory: () => 'URBEX',
     normalizePinEmojiValue: () => '', getPinEmojiHue: () => 0
@@ -19,12 +19,12 @@ test('existing pins have unknown rating and valid stars survive the create paylo
   runInNewContext(section('function normalizePinRating', 'function setupPinRating') +
     section('function buildPinCreatePayload', 'async function queueAndSyncPinCreate'), ctx);
   for (const ocena of [undefined, null, 0, -1, 1.5, 6, '4']) {
-    assert.equal(ctx.pinRatingSummary(ocena), 'brak');
+    assert.equal(ctx.pinRatingSummary(ocena).replace(/<[^>]+>/g, ''), '☆☆☆☆☆');
     assert.equal(ctx.buildPinCreatePayload({ ocena }).ocena, null);
   }
   for (let ocena = 1; ocena <= 5; ocena++) {
     assert.equal(ctx.buildPinCreatePayload({ ocena }).ocena, ocena);
-    assert.ok(ctx.pinRatingSummary(ocena).includes('★'.repeat(ocena) + '☆'.repeat(5 - ocena)));
+    assert.ok(ctx.pinRatingSummary(ocena).replace(/<[^>]+>/g, '') === '★'.repeat(ocena) + '☆'.repeat(5 - ocena));
   }
 });
 

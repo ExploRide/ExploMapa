@@ -393,7 +393,7 @@
   left: 50%;
   transform: translate(calc(-50% + 2px), -100%);
   pointer-events: none;
-  z-index: 1500;
+  z-index: 2; /* Nad mapą, pod panelami bocznymi. */
   display: none;
   width: 40px;
 }
@@ -1983,25 +1983,30 @@ html body .mobile-pin-actions {
   margin-bottom: 6px;
   font-size: 13px;
 }
-.pin-rating > span:last-child {
-  min-width: 4.5em;
-  color: #bfc6d2;
-  text-align: center;
+.rating-buttons { display: inline-flex; max-width: 100%; }
+.rating-stars {
+  color: #aeb7c6;
+  font-size: 24px;
+  vertical-align: middle;
+  white-space: nowrap;
 }
-.rating-buttons { display: inline-flex; }
-.rating-stars { color: #ffc34b; letter-spacing: 1px; }
+.rating-stars > span { color: #ffc34b; }
 .pin-rating .rating-buttons > button,
 #mobilePinModal .pin-rating .rating-buttons > button {
-  width: clamp(28px, 8.5vw, 36px);
-  height: 40px;
+  flex: 1 1 44px;
+  min-width: 0;
+  width: 44px;
+  height: 44px;
   margin: 0;
   padding: 0;
   background: transparent;
   border: 0;
   box-shadow: none;
-  color: #ffc34b;
-  font-size: 24px;
+  color: #aeb7c6;
+  font-size: 34px !important;
   line-height: 1;
   cursor: pointer;
 }
+.pin-rating .rating-buttons > button.filled,
+#mobilePinModal .pin-rating .rating-buttons > button.filled { color: #ffc34b; }
 .pin-rating .rating-buttons > button:focus-visible { outline: 2px solid #ffc34b; }

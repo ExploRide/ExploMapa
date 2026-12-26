@@ -12,11 +12,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-26 v.0.753';
+    const BUILD_VERSION = '2026-12-26 v.0.754';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-12-26-v0.752" />
+  <link rel="stylesheet" href="style.css?v=2026-12-26-v0.754" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
@@ -9793,9 +9793,8 @@ function emojiHtml(str, hue = 0) {
     }
 
     function pinRatingSummary(value) {
-      const n = normalizePinRating(value);
-      return n ? '<span class="rating-stars" role="img" aria-label="' + n + ' z 5">' +
-        '★'.repeat(n) + '☆'.repeat(5 - n) + '</span>' : 'brak';
+      const n = normalizePinRating(value) || 0;
+      return `<span class="rating-stars" role="img" aria-label="${n} z 5"><span>${'★'.repeat(n)}</span>${'☆'.repeat(5 - n)}</span>`;
     }
 
     function setupPinRating(wrapper, initial) {
@@ -9803,12 +9802,12 @@ function emojiHtml(str, hue = 0) {
       row.className = 'pin-rating';
       row.setAttribute('role', 'group');
       row.setAttribute('aria-label', 'Ocena');
-      row.innerHTML = '<span>Ocena</span><span class="rating-buttons"></span><span aria-live="polite"></span>';
+      row.innerHTML = '<span>Ocena</span><span class="rating-buttons"></span>';
       const buttons = row.querySelector('.rating-buttons');
       function select(value) {
         row.rating = normalizePinRating(value);
-        row.lastElementChild.textContent = row.rating ? row.rating + '/5' : 'brak';
         Array.from(buttons.children).forEach((button, i) => {
+          button.classList.toggle('filled', i < row.rating);
           button.textContent = i < row.rating ? '★' : '☆';
           button.setAttribute('aria-pressed', String(row.rating === i + 1));
         });
