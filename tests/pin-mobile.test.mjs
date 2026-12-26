@@ -209,3 +209,24 @@ test('pin confirmation works before page initialization and only deletes the cur
   assert.equal(closed, true);
   assert.deepEqual(deleted, ['second']);
 });
+
+test('single deletion preserves other sidebar rows without rebuilding the list', () => {
+  const other = {};
+  let removed = false;
+  const el = { remove() { removed = true; } };
+  const info = { items: [el, other], label: {}, totalCount: 2 };
+  const noop = () => {};
+  const ctx = {
+    layerDomRefs: { A: info }, warstwy: { A: { lista: [{}] } },
+    wszystkiePinezki: [{}], selectedPinIds: new Set(['1', '2']),
+    getLayerDisplayName: String, currentSearchTerm: '', getPinCountry: noop,
+    getPinMainCategory: noop, updateBulkPanel: noop, updatePinTotalCounter: noop,
+    updateMainPinsVisibilityToggleLabels: noop, scheduleMarkerVisibilityUpdate: noop
+  };
+  runInNewContext(section('function refreshAfterPinDeletion', 'function deletePinLocal'), ctx);
+  ctx.refreshAfterPinDeletion({id: 1, el}, 'A');
+  assert.equal(removed, true);
+  assert.deepEqual(info.items, [other]);
+  assert.equal(info.label.textContent, 'A (1)');
+  assert.deepEqual([...ctx.selectedPinIds], ['2']);
+});

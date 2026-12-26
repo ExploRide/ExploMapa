@@ -2057,3 +2057,30 @@ html body .mobile-pin-actions {
   cursor: pointer;
 }
 .pin-rating .rating-buttons > button:focus-visible { outline: 2px solid #ffc34b; }
+
+#mobilePinModal[data-custom-form-open="1"] {
+  height: 100dvh;
+  align-items: stretch;
+}
+#mobilePinModal[data-custom-form-open="1"] #mobilePinModalContent {
+  box-sizing: border-box;
+  width: min(100%, 524px);
+  height: 100%;
+  max-height: none;
+  padding-top: max(8px, env(safe-area-inset-top));
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  border-radius: 0;
+}
+#mobilePinModalContent > .popup-container.edit-popup {
+  max-height: none;
+  overflow: visible;
+  flex: 0 0 auto;
+  padding-top: 0;
+}
+#mobilePinModalContent .photo-gallery:empty { display: none; }
+.difficulty-touch-track { touch-action: pan-y; }
+.difficulty-touch-track > input.trudnosc-range {
+  pointer-events: none;
+  box-sizing: border-box;
+  margin-inline: 0;
+}
