@@ -66,3 +66,35 @@ test('one cold read populates categories, a partial mobile save only appends nam
   assert.equal(reads, 1);
   assert.deepEqual([...ctx.getCategorySuggestions('TURYSTYCZNE')], ['Góry']);
 });
+
+test('pin download takes priority over map movement, including GPS follow', () => {
+  const elements = {
+    loading: {style: {}}, loadingPercent: {style: {}},
+    pinViewportLoading: {style: {}}, pinViewportLoadingPercent: {}
+  };
+  const ctx = {
+    document: {getElementById: id => elements[id]},
+    window: {innerWidth: 390, gpsFollowActive: false}
+  };
+  runInNewContext(section('let loadingCount = 0;', 'function showToast') +
+    section('let pinViewportLoadingHideTimer', 'function updatePinViewportLoadingProgress'), ctx);
+  for (const [width, gps] of [[390, true], [390, false], [1280, true]]) {
+    ctx.window.innerWidth = width;
+    ctx.window.gpsFollowActive = false;
+    ctx.showPinViewportLoading(0);
+    assert.equal(elements.pinViewportLoading.style.display, 'flex');
+    ctx.window.gpsFollowActive = gps;
+    ctx.showLoading(0);
+    assert.equal(elements.pinViewportLoading.style.display, 'none');
+    assert.equal(elements.loading.style.display, 'flex');
+    ctx.showPinViewportLoading(0);
+    ctx.setMainLoadingProgress(45);
+    assert.equal(elements.loadingPercent.textContent, '45%');
+    assert.equal(elements.loading.style.display, 'flex');
+    assert.equal(elements.pinViewportLoading.style.display, 'none');
+    ctx.hideLoading();
+    assert.equal(elements.loading.style.display, 'none');
+    ctx.showPinViewportLoading(0);
+    assert.equal(elements.pinViewportLoading.style.display, width <= 700 && gps ? 'none' : 'flex');
+  }
+});

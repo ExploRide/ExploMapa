@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-26 v.0.754';
+    const BUILD_VERSION = '2026-12-26 v.0.755';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
@@ -5624,15 +5624,6 @@ function slugify(str) {
 
     let currentBase = 'sat';
     let loadingCount = 0;
-    function isPinViewportLoadingVisible() {
-      const el = document.getElementById('pinViewportLoading');
-      return !!el && window.getComputedStyle(el).display !== 'none';
-    }
-    function syncMainLoadingVisibility() {
-      const el = document.getElementById('loading');
-      if (!el) return;
-      el.style.display = loadingCount > 0 && !isPinViewportLoadingVisible() && !shouldHideMovementLoaders() ? 'flex' : 'none';
-    }
     function setMainLoadingProgress(percent = null) {
       const percentEl = document.getElementById('loadingPercent');
       if (!percentEl) return;
@@ -5647,12 +5638,16 @@ function slugify(str) {
     function showLoading(percent = null) {
       if (Number.isFinite(percent)) setMainLoadingProgress(percent);
       loadingCount++;
-      syncMainLoadingVisibility();
+      // Pobieranie pinezek ma pierwszeństwo przed odświeżaniem widoku, również przy GPS.
+      document.getElementById('pinViewportLoading').style.display = 'none';
+      document.getElementById('loading').style.display = 'flex';
     }
     function hideLoading() {
       if (loadingCount > 0) loadingCount--;
-      if (loadingCount === 0) setMainLoadingProgress(null);
-      syncMainLoadingVisibility();
+      if (loadingCount === 0) {
+        setMainLoadingProgress(null);
+        document.getElementById('loading').style.display = 'none';
+      }
     }
     function showToast(msg, duration = 3000, toastId = 'toast') {
       const el = document.getElementById(toastId);
@@ -6706,11 +6701,15 @@ function slugify(str) {
       fullPinsLoaded = true;
       const loadBtn = document.getElementById('loadPinsBtn');
       if (loadBtn) loadBtn.style.display = 'none';
-      if (!Object.keys(layerDocs).length && !await loadLayersFromFirestore()) {
-        fullPinsLoaded = false;
-        if (loadBtn) loadBtn.style.display = '';
-        showToast('Nie udało się wczytać warstw. Spróbuj ponownie.', 5000);
-        return;
+      if (!Object.keys(layerDocs).length) {
+        showLoading(0);
+        const ready = await loadLayersFromFirestore().finally(hideLoading);
+        if (!ready) {
+          fullPinsLoaded = false;
+          if (loadBtn) loadBtn.style.display = '';
+          showToast('Nie udało się wczytać warstw. Spróbuj ponownie.', 5000);
+          return;
+        }
       }
       zaladujPinezkiZFirestore();
     }
@@ -12688,6 +12687,7 @@ function zaladujPinezkiZFirestore() {
     }
     triggerMarkerRender('after-firestore-load');
     setMainLoadingProgress(100);
+    await waitForFirestoreProgressPaint();
     updatePerformanceDebug('first usable map time', performance.now() - mapLoadStartTs);
   })
   .catch(err => {
@@ -17502,9 +17502,8 @@ function getTripPointEmoji(p) {
       const el = document.getElementById('pinViewportLoading');
       const percentEl = document.getElementById('pinViewportLoadingPercent');
       if (!el) return;
-      if (shouldHideMovementLoaders()) {
+      if (loadingCount > 0 || shouldHideMovementLoaders()) {
         el.style.display = 'none';
-        syncMainLoadingVisibility();
         return;
       }
       if (pinViewportLoadingHideTimer) {
@@ -17515,7 +17514,6 @@ function getTripPointEmoji(p) {
         percentEl.textContent = `${Math.max(0, Math.min(100, Math.round(percent)))}%`;
       }
       el.style.display = 'flex';
-      syncMainLoadingVisibility();
     }
 
     function updatePinViewportLoadingProgress(processed, total) {
@@ -17531,7 +17529,6 @@ function getTripPointEmoji(p) {
       pinViewportLoadingHideTimer = setTimeout(() => {
         el.style.display = 'none';
         pinViewportLoadingHideTimer = null;
-        syncMainLoadingVisibility();
       }, delay);
     }
 
