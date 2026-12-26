@@ -1973,3 +1973,35 @@ html body .mobile-pin-actions {
   text-shadow: -1px 0 1px #111, 1px 0 1px #111, 0 -1px 1px #111, 0 1px 1px #111;
   pointer-events: none;
 }
+
+.pin-rating {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.pin-rating > span:last-child {
+  min-width: 4.5em;
+  color: #bfc6d2;
+  text-align: center;
+}
+.rating-buttons { display: inline-flex; }
+.rating-stars { color: #ffc34b; letter-spacing: 1px; }
+.pin-rating .rating-buttons > button,
+#mobilePinModal .pin-rating .rating-buttons > button {
+  width: clamp(28px, 8.5vw, 36px);
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: #ffc34b;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+.pin-rating .rating-buttons > button:focus-visible { outline: 2px solid #ffc34b; }

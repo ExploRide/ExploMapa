@@ -12,11 +12,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-26 v.0.750';
+    const BUILD_VERSION = '2026-12-26 v.0.751';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-12-25-v0.739" />
+  <link rel="stylesheet" href="style.css?v=2026-12-26-v0.751" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
@@ -5364,6 +5364,7 @@ function slugify(str) {
       if (uid === (mapOptionsSession?.uid ?? null)) return;
       mapOptionsSession?.unsubscribe?.();
       mapOptionsSession = null;
+      categoryCatalog = categoryRequest = null;
       mapOptionsSaveButton.disabled = false;
       setMapOptionsSyncStatus(null);
       if (mapOptionsDialog.open) mapOptionsDialog.close();
@@ -5383,6 +5384,12 @@ function slugify(str) {
       };
       mapOptionsSession = session;
       try {
+        const cached = JSON.parse(localStorage.getItem(categoryCatalogKey()));
+        if (isCategoryCatalog(cached)) categoryCatalog = cached;
+      } catch (error) {
+        console.warn('Nie udało się odczytać podkategorii', error);
+      }
+      try {
         session.saved = JSON.parse(localStorage.getItem(session.storageKey));
       } catch (error) {
         console.warn('Nie udało się odczytać opcji mapy', error);
@@ -5392,7 +5399,13 @@ function slugify(str) {
       session.unsubscribe = session.document.onSnapshot({ includeMetadataChanges: true }, snapshot => {
         if (session !== mapOptionsSession || snapshot.metadata.fromCache ||
             snapshot.metadata.hasPendingWrites || !snapshot.exists) return;
-        session.saved = snapshot.data();
+        const { pinCategories, ...options } = snapshot.data();
+        if (isCategoryCatalog(pinCategories)) {
+          session.pinCategories = pinCategories;
+          cacheCategoryCatalog(pinCategories);
+        }
+        if (!Object.keys(options).length || JSON.stringify(options) === JSON.stringify(session.saved)) return;
+        session.saved = options;
         cacheMapOptions(session);
         if (!session.dirty && !session.saving) restoreMapOptionsControls(session.saved);
       }, error => {
@@ -8911,6 +8924,7 @@ function emojiHtml(str, hue = 0) {
           </div>
         </div>
         ${popupStatusLineHtml}
+        <div>Ocena: ${pinRatingSummary(p.ocena)}</div>
         <div class="popup-soft-separator"></div>${descriptionHtml}${importDetails ? `<section class="popup-description-section">${importDetails}</section>` : ''}
         <a class="popup-google-card" href="https://maps.google.com/?q=${p.lat},${p.lng}" target="_blank" rel="noopener noreferrer">
           <span class="popup-action-icon">📍</span>
@@ -9609,6 +9623,8 @@ function emojiHtml(str, hue = 0) {
     function setupDropdownInput(input, itemsFn, loadItems = null) {
       if (!input || typeof itemsFn !== 'function') return;
       let wrapper = input.parentElement?.classList?.contains('dropdown-input-wrapper') ? input.parentElement : null;
+      // Przy pierwszym użyciu bez katalogu rozpocznij odczyt już przy otwarciu formularza.
+      if (loadItems && window.innerWidth <= 700) loadItems()?.catch(console.warn);
       if (wrapper) {
         wrapper._dropdownItemsFn = itemsFn;
         return;
@@ -9770,6 +9786,44 @@ function emojiHtml(str, hue = 0) {
       window.visualViewport?.addEventListener('scroll', () => { if (list.style.display === 'block') positionList(); });
       document.addEventListener('pointerdown', e => { if (!wrapper.contains(e.target) && !list.contains(e.target)) hide(); });
       document.addEventListener('click', e => { if (!wrapper.contains(e.target) && !list.contains(e.target)) hide(); });
+    }
+
+    function normalizePinRating(value) {
+      return Number.isInteger(value) && value >= 1 && value <= 5 ? value : null;
+    }
+
+    function pinRatingSummary(value) {
+      const n = normalizePinRating(value);
+      return n ? '<span class="rating-stars" role="img" aria-label="' + n + ' z 5">' +
+        '★'.repeat(n) + '☆'.repeat(5 - n) + '</span>' : 'nieznana';
+    }
+
+    function setupPinRating(wrapper, initial) {
+      const row = document.createElement('div');
+      row.className = 'pin-rating';
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', 'Ocena');
+      row.innerHTML = '<span>Ocena</span><span class="rating-buttons"></span><span aria-live="polite"></span>';
+      const buttons = row.querySelector('.rating-buttons');
+      function select(value) {
+        row.rating = normalizePinRating(value);
+        row.lastElementChild.textContent = row.rating ? row.rating + '/5' : 'nieznana';
+        Array.from(buttons.children).forEach((button, i) => {
+          button.textContent = i < row.rating ? '★' : '☆';
+          button.setAttribute('aria-pressed', String(row.rating === i + 1));
+        });
+      }
+      for (let n = 1; n <= 5; n++) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.title = n + ' z 5 — ponowne kliknięcie usuwa ocenę';
+        button.setAttribute('aria-label', button.title);
+        button.addEventListener('click', () => select(row.rating === n ? null : n));
+        buttons.append(button);
+      }
+      select(initial);
+      wrapper.prepend(row);
+      return { row, select };
     }
 
     function setupTrudnoscInput(range, label) {
@@ -12472,8 +12526,12 @@ function zaladujPinezkiZFirestore() {
       setMainLoadingProgress(percent);
     };
     const waitForFirestoreProgressPaint = () => new Promise(resolve => requestAnimationFrame(resolve));
+    const existingDocs = new Set(wszystkiePinezki.filter(p => p.firebaseId)
+      .map(p => (p.sourceCollection || 'pinezki2') + '/' + p.firebaseId));
     const processFirestorePinDoc = (doc, source) => {
+      if (existingDocs.has(source.collection + '/' + doc.id)) return;
       const p = doc.data();
+      p.ocena = normalizePinRating(p.ocena);
       if (source.layerOverride) {
         p.warstwa = source.layerOverride;
       }
@@ -12596,7 +12654,8 @@ function zaladujPinezkiZFirestore() {
     setMainLoadingProgress(96);
     await waitForFirestoreProgressPaint();
     pinsFirestoreLoaded = true;
-    if (snaps.every(snap => !snap.metadata.fromCache)) {
+    completeCategorySource = snaps.every(snap => !snap.metadata.fromCache);
+    if (completeCategorySource && !hasUserDataEdits) {
       saveCategoryCatalog(categoriesByMain);
     }
     // Warstwy bez zapisanego stanu były domyślnie dodawane do mapy.
@@ -12643,7 +12702,7 @@ function zaladujPinezkiZFirestore() {
     generujListeWarstw({ deferMarkerVisibilityUpdate: true });
   }).finally(() => {
     hideLoading();
-    resetDirtyState();
+    updateSaveButton();
     console.log("unsaved debug", {
       zmianyDoZapisania: Object.keys(zmianyDoZapisania).length,
       nowePinezki: nowePinezki.length,
@@ -12755,6 +12814,7 @@ function zaladujPinezkiZFirestore() {
       const kategoriaGlownaInput = container.querySelector('#ekategoriaGlowna');
       if (kategoriaGlownaInput) draft.kategoriaGlowna = kategoriaGlownaInput.value;
       const trudInput = container.querySelector('#etrudnosc');
+      draft.ocena = container.querySelector('.pin-rating')?.rating;
       if (trudInput) draft.trudnosc = trudInput.value;
       draft.status = getPinStatusStateFromSelect(container.querySelector('#estatus'));
       pin._editDraft = draft;
@@ -12791,7 +12851,7 @@ function zaladujPinezkiZFirestore() {
 
     const PIN_EDIT_SESSION_FIELDS = [
       'nazwa', 'opis', 'odKogo', 'warstwa', 'warstwaId', 'kategoria', 'kategoriaGlowna',
-      'emoji', 'emojiHue', 'trudnosc', 'nieaktywne', 'zamkniete', 'tajne', 'doSprawdzenia',
+      'emoji', 'emojiHue', 'ocena', 'trudnosc', 'nieaktywne', 'zamkniete', 'tajne', 'doSprawdzenia',
       'zdewastowane', 'zwiedzone', 'wyroznione', 'slug', 'lat', 'lng'
     ];
 
@@ -13202,6 +13262,7 @@ function zaladujPinezkiZFirestore() {
       if (eOpisInput) {
         eOpisInput.value = (p.opis || '').replace(/<br\s*\/?>/gi, '\n');
       }
+      setupPinRating(container.querySelector('.trudnosc-wrapper'), p._editDraft ? p._editDraft.ocena : p.ocena);
       applyEditDraft(p, container);
       setupEmojiPicker(container.querySelector('.emoji-picker'), p, {
         onChange: (emojiVal) => {
@@ -13377,6 +13438,7 @@ function zaladujPinezkiZFirestore() {
         const idx = warstwy[staraWarstwa] ? warstwy[staraWarstwa].lista.indexOf(p) : -1;
         if (idx > -1) warstwy[staraWarstwa].lista.splice(idx, 1);
         warstwy[nowaWarstwa].lista.push(p);
+        previewLocalLayer(warstwy[nowaWarstwa]);
         if (p.marker) p.marker.remove();
         const iconEmoji = warstwy[nowaWarstwa].emoji || normalizePinEmojiValue(p.emoji);
         p.marker = L.marker([p.lat, p.lng], {icon: createEmojiIcon(iconEmoji, p.warstwaId, 32, p)}).addTo(warstwy[nowaWarstwa].layer);
@@ -13438,6 +13500,7 @@ function zaladujPinezkiZFirestore() {
         emoji: p.emoji,
         emojiHue: getPinEmojiHue(p),
         emojiDefault: !!p.emojiDefault,
+        ocena: normalizePinRating(p.ocena),
         trudnosc: p.trudnosc,
         nieaktywne: p.nieaktywne,
         zamkniete: p.zamkniete,
@@ -13463,6 +13526,7 @@ function zaladujPinezkiZFirestore() {
         emoji: emojiVal,
         emojiHue: emojiHueVal,
         emojiDefault: p ? !!p.emojiDefault : false,
+        ocena: document.getElementById('etrudnosc').closest('.trudnosc-wrapper').querySelector('.pin-rating').rating,
         trudnosc: parseInt(document.getElementById("etrudnosc").value, 10),
         ...getPinStatusStateFromSelect(document.getElementById("estatus"))
       };
@@ -13611,6 +13675,7 @@ function zaladujPinezkiZFirestore() {
           ensureLocalLayerObject(layerName, getLayerDisplayName(layerName), getPinMainCategory(addedPin), { layer: createPinLayer().addTo(map), loaded: true, loading: false });
         }
         if (!warstwy[layerName].lista.includes(addedPin)) warstwy[layerName].lista.push(addedPin);
+        previewLocalLayer(warstwy[layerName]);
         if (!wszystkiePinezki.includes(addedPin)) wszystkiePinezki.push(addedPin);
         if (!nowePinezki.includes(addedPin)) nowePinezki.push(addedPin);
         if (addedPin.plany) addedPin.plany.forEach(pl => ensurePlanOverlay(addedPin, pl));
@@ -13702,6 +13767,7 @@ function zaladujPinezkiZFirestore() {
       setupInlineFieldLabel(container.querySelector('#kategoriaNew'), 'Podkategoria');
       setupInlineFieldLabel(container.querySelector('#warstwaNew'), 'Warstwa');
       setupInlineFieldLabel(container.querySelector('#statusNew'), 'Status');
+      setupPinRating(container.querySelector('.trudnosc-wrapper'));
       setupTrudnoscInput(container.querySelector('#trudnoscNew'), container.querySelector('#trudnoscNewLabel'));
       if (prefill) {
         if (prefill.nazwa) container.querySelector('#nazwaNew').value = prefill.nazwa;
@@ -13778,6 +13844,7 @@ function zaladujPinezkiZFirestore() {
             emojiDefault: !!tempPin.emojiDefault,
             ...getNewPinStatusState(),
             odKogo: container.querySelector("#odKogoNew").value,
+            ocena: container.querySelector('.pin-rating').rating,
             trudnosc: parseInt(container.querySelector("#trudnoscNew").value, 10),
             lat: latlng.lat,
             lng: latlng.lng,
@@ -13825,6 +13892,7 @@ function zaladujPinezkiZFirestore() {
         nowePinezki.push(data);
         syncNowePinezkiStorage();
         warstwy[warstwaN].lista.push(data);
+        previewLocalLayer(warstwy[warstwaN]);
         wszystkiePinezki.push(data);
         map.removeLayer(marker);
         refreshCategoryCollectionsFromPins();
@@ -13964,6 +14032,7 @@ function zaladujPinezkiZFirestore() {
     }
 
     function persistAllLayerVisibilityStates() {
+      if (!pinsFirestoreLoaded && window.innerWidth <= 700) return;
       const states = loadLayerVisibilityStates();
       Object.keys(warstwy).forEach(name => {
         if (!warstwy[name].temporary) {
@@ -14138,6 +14207,7 @@ function zaladujPinezkiZFirestore() {
         p.marker = marker;
         applyInactiveStyle(p);
         warstwy[warstwaN].lista.push(p);
+        previewLocalLayer(warstwy[warstwaN]);
         wszystkiePinezki.push(p);
       });
       if (changed) syncNowePinezkiStorage();
@@ -17092,32 +17162,54 @@ function getTripPointEmoji(p) {
       return 'pinCategories:v1:' + firebase.auth().currentUser.uid;
     }
 
-    function saveCategoryCatalog(sets) {
-      const catalog = Object.fromEntries(MAIN_CATEGORY_OPTIONS.map(main => [main, [...sets[main]].filter(Boolean)]));
+    let categoryCatalog;
+    let categoryRequest;
+    function isCategoryCatalog(value) {
+      return MAIN_CATEGORY_OPTIONS.every(main => Array.isArray(value?.[main]) &&
+        value[main].every(item => typeof item === 'string'));
+    }
+
+    function cacheCategoryCatalog(catalog) {
+      categoryCatalog = catalog;
       try {
         localStorage.setItem(categoryCatalogKey(), JSON.stringify(catalog));
       } catch (error) {
         console.warn('Nie udało się zapisać podkategorii', error);
       }
-      return catalog;
     }
 
-    let categoryCatalog;
-    let categoryRequest;
-    function loadCategorySuggestions() {
-      if (pinsFirestoreLoaded) return;
-      if (!categoryCatalog) {
-        try {
-          const cached = JSON.parse(localStorage.getItem(categoryCatalogKey()));
-          if (MAIN_CATEGORY_OPTIONS.every(main => Array.isArray(cached?.[main]))) categoryCatalog = cached;
-        } catch (error) {
-          console.warn('Nie udało się odczytać podkategorii', error);
+    function saveCategoryCatalog(sets, partial = false) {
+      if (partial && !categoryCatalog) return;
+      const catalog = Object.fromEntries(MAIN_CATEGORY_OPTIONS.map(main => {
+        const names = new Set(partial ? categoryCatalog[main] : []);
+        for (const name of sets[main]) if (name) names.add(name);
+        return [main, [...names].sort()];
+      }));
+      cacheCategoryCatalog(catalog);
+      const session = mapOptionsSession;
+      if (!session || MAIN_CATEGORY_OPTIONS.every(main =>
+        JSON.stringify(session.pinCategories?.[main]) === JSON.stringify(catalog[main]))) return;
+      const appendOnly = partial && session.pinCategories;
+      const pinCategories = appendOnly ? {} : catalog;
+      if (appendOnly) {
+        for (const main of MAIN_CATEGORY_OPTIONS) {
+          const names = [...sets[main]].filter(Boolean);
+          if (names.length) pinCategories[main] = firebase.firestore.FieldValue.arrayUnion(...names);
         }
       }
+      if (Object.keys(pinCategories).length) {
+        session.document.set({ pinCategories }, { merge: true })
+          .catch(error => console.warn('Nie udało się zsynchronizować podkategorii', error));
+      }
+    }
+
+    function loadCategorySuggestions() {
+      if (pinsFirestoreLoaded) return;
       if (categoryCatalog) return;
       if (!categoryRequest) {
+        const session = mapOptionsSession;
         categoryRequest = fetchPinSnapshots(getPinSources()).then(snaps => {
-          if (pinsFirestoreLoaded) return;
+          if (session !== mapOptionsSession || pinsFirestoreLoaded || categoryCatalog) return;
           const sets = Object.fromEntries(MAIN_CATEGORY_OPTIONS.map(main => [main, new Set()]));
           for (const snap of snaps) {
             snap.forEach(doc => {
@@ -17125,9 +17217,9 @@ function getTripPointEmoji(p) {
               if (category) sets[mainCategory].add(category);
             });
           }
-          if (snaps.every(snap => !snap.metadata.fromCache)) categoryCatalog = saveCategoryCatalog(sets);
-          else categoryCatalog = sets;
-        }).finally(() => { categoryRequest = null; });
+          if (snaps.every(snap => !snap.metadata.fromCache)) saveCategoryCatalog(sets);
+          else categoryCatalog = Object.fromEntries(MAIN_CATEGORY_OPTIONS.map(main => [main, [...sets[main]]]));
+        }).finally(() => { if (session === mapOptionsSession) categoryRequest = null; });
       }
       return categoryRequest;
     }
@@ -17389,6 +17481,7 @@ function getTripPointEmoji(p) {
     let markerZoomInProgress = false;
     let mapWhenReadyExecuted = false;
     let pinsFirestoreLoaded = false;
+    let completeCategorySource = false;
     let pinViewportLoadingHideTimer = null;
     let suppressNextPinViewportLoading = false;
 
@@ -17677,6 +17770,12 @@ function getTripPointEmoji(p) {
       return 0;
     }
 
+    // Podgląd lokalnych pinezek nie zmienia zapisanej widoczności całej bazy.
+    const previewLayers = new WeakSet();
+    function previewLocalLayer(layer) {
+      if (window.innerWidth <= 700 && !pinsFirestoreLoaded && !fullPinsLoaded) previewLayers.add(layer);
+    }
+
     function setLayerVisible(layerName, visible, options = {}) {
       const layerData = warstwy[layerName];
       if (!layerData || !layerData.layer) return false;
@@ -17688,6 +17787,7 @@ function getTripPointEmoji(p) {
         ...options
       };
       console.log('[layer-visible]', layerName, normalizedVisible, normalizedOptions.source, 'force:', normalizedOptions.force);
+      previewLayers.delete(layerData);
       layerData.visible = normalizedVisible;
       const layer = layerData.layer;
       const hasLayer = map.hasLayer(layer);
@@ -17814,8 +17914,9 @@ function getTripPointEmoji(p) {
         checkbox.type = "checkbox";
         checkbox.classList.add("layer-toggle");
         const hasStoredVisibility = !warstwy[nazwa].temporary && visibilityStates.hasOwnProperty(nazwa);
-        if (hasStoredVisibility) {
-          warstwy[nazwa].visible = !!visibilityStates[nazwa];
+        const preview = !pinsFirestoreLoaded && previewLayers.has(warstwy[nazwa]);
+        if (preview || hasStoredVisibility) {
+          warstwy[nazwa].visible = preview || !!visibilityStates[nazwa];
           if (warstwy[nazwa].visible) {
             if (!map.hasLayer(warstwy[nazwa].layer)) {
               warstwy[nazwa].layer.addTo(map);
@@ -17829,7 +17930,7 @@ function getTripPointEmoji(p) {
         if (warstwy[nazwa].visible === undefined) {
           warstwy[nazwa].visible = map.hasLayer(warstwy[nazwa].layer);
         }
-        if (!hasStoredVisibility && window.innerWidth <= 700 && !initialLayerVisibilitySet && !shouldApplyDefaultLayerState) {
+        if (!preview && !hasStoredVisibility && window.innerWidth <= 700 && !initialLayerVisibilitySet && !shouldApplyDefaultLayerState) {
           warstwy[nazwa].visible = false;
           map.removeLayer(warstwy[nazwa].layer);
         }
@@ -18272,6 +18373,7 @@ function getTripPointEmoji(p) {
         window.localTrasy = [];
         localStorage.removeItem('nowePinezki');
         btn.textContent = 'Zapisano ✔';
+        saveCategoryCatalog(categoriesByMain, !completeCategorySource);
         resetDirtyState();
         persistAllLayerCollapseStates();
         persistAllLayerVisibilityStates();
@@ -19118,6 +19220,7 @@ function confirmLayerDelete() {
       trasy: (p.trasy || []).map(t => serializeRoute(t)),
       plany: []
     };
+    payload.ocena = normalizePinRating(p.ocena);
     if (p.trudnosc !== undefined) payload.trudnosc = p.trudnosc;
     if (p.importSource) payload.importSource = p.importSource;
     return payload;
@@ -19204,6 +19307,7 @@ function confirmLayerDelete() {
     attachPopupHandlers(marker, data);
     data.marker = marker;
     movingLayer.lista.push(data);
+    previewLocalLayer(movingLayer);
     wszystkiePinezki.push(data);
     refreshCategoryCollectionsFromPins();
     updateCategoryFilter();
@@ -19243,6 +19347,7 @@ function confirmLayerDelete() {
       emoji: normalizePinEmojiValue(form.emoji),
       emojiHue: normalizeEmojiHue(form.emojiHue),
       emojiDefault: form.emojiDefault === true,
+      ocena: normalizePinRating(form.ocena),
       trudnosc: parseInt(form.trudnosc, 10),
       nieaktywne: form.nieaktywne,
       zamkniete: form.zamkniete,
@@ -19288,6 +19393,7 @@ function confirmLayerDelete() {
     nowePinezki.push(data);
     syncNowePinezkiStorage();
     warstwy[warstwaN].lista.push(data);
+    previewLocalLayer(warstwy[warstwaN]);
     wszystkiePinezki.push(data);
     refreshCategoryCollectionsFromPins();
     updateCategoryFilter();
@@ -19353,6 +19459,7 @@ function confirmLayerDelete() {
       window.addEventListener('resize', updateMobileSavePinButton);
       updateMobileSavePinButton();
 
+      const mobileRating = setupPinRating(trudWrapper);
       setupTrudnoscInput(trudInput, trudLabel);
       const mobileDraftPhotosSlug = '__mobile_pin_draft__';
       if (mobilePhotoGallery) {
@@ -19518,6 +19625,7 @@ function confirmLayerDelete() {
         setStandaloneFieldVisible(fromInput, true);
         fromInput.value = '';
         trudWrapper.style.display = '';
+        mobileRating.select(null);
         trudInput.value = 0;
         trudInput.dispatchEvent(new Event('input'));
         modal.style.display = 'flex';
@@ -19569,6 +19677,7 @@ function confirmLayerDelete() {
           emojiDefault: emojiInput.dataset.emojiDefault === 'true',
           ...getPinStatusStateFromSelect(statusSelect),
           odKogo: fromInput.value,
+          ocena: mobileRating.row.rating,
           trudnosc: trudInput.value,
           photos: getStoredPhotos(mobileDraftPhotosSlug)
         });
