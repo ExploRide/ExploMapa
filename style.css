@@ -1895,21 +1895,7 @@ html body .mobile-pin-actions {
 
 
 
-  #mobilePinModal .mobile-emoji-picker .emoji-picker-panel,
-  #mobilePinModal #emojiPickerNew .emoji-picker-panel {
-    --emoji-picker-item-size: 1.8em;
-    --emoji-picker-gap: 4px;
-    --emoji-picker-columns: 8;
-    width: var(--emoji-picker-grid-width);
-    max-width: calc(100vw - 24px);
-  }
 
-  #mobilePinModal .mobile-emoji-picker .emoji-picker-grid,
-  #mobilePinModal #emojiPickerNew .emoji-picker-grid {
-    grid-template-columns: repeat(var(--emoji-picker-columns), var(--emoji-picker-item-size));
-    width: var(--emoji-picker-grid-width);
-    max-width: 100%;
-  }
 }
 
 
@@ -1977,7 +1963,7 @@ html body .mobile-pin-actions {
 .pin-rating {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   flex-wrap: wrap;
   gap: 0 6px;
   margin-bottom: 6px;
@@ -1986,16 +1972,16 @@ html body .mobile-pin-actions {
 .rating-buttons { display: inline-flex; max-width: 100%; }
 .rating-stars {
   color: #aeb7c6;
-  font-size: 24px;
+  font-size: 28px !important;
   vertical-align: middle;
   white-space: nowrap;
 }
 .rating-stars > span { color: #ffc34b; }
 .pin-rating .rating-buttons > button,
 #mobilePinModal .pin-rating .rating-buttons > button {
-  flex: 1 1 44px;
+  flex: 1 1 36px;
   min-width: 0;
-  width: 44px;
+  width: 36px;
   height: 44px;
   margin: 0;
   padding: 0;
@@ -2003,7 +1989,7 @@ html body .mobile-pin-actions {
   border: 0;
   box-shadow: none;
   color: #aeb7c6;
-  font-size: 34px !important;
+  font-size: 28px !important;
   line-height: 1;
   cursor: pointer;
 }

@@ -98,3 +98,43 @@ test('pin download takes priority over map movement, including GPS follow', () =
     assert.equal(elements.pinViewportLoading.style.display, width <= 700 && gps ? 'none' : 'flex');
   }
 });
+
+test('show restores disabled pin layers and preserves a partial selection on the next toggle', () => {
+  const buttons = {mainPinsVisibilityToggle: {}, tripPinsVisibilityToggle: {}};
+  for (const button of Object.values(buttons)) {
+    button.addEventListener = (_, handler) => { button.click = handler; };
+  }
+  const layer = (visible, mainCategory = 'URBEX') => ({
+    visible, mainCategory, lista: [{}], layer: {attached: visible, addTo() { this.attached = true; }}
+  });
+  const warstwy = {
+    a: layer(false), b: layer(false), empty: {...layer(true), lista: []},
+    other: layer(false, 'TURYSTYCZNE'), search: {...layer(true), temporary: true}
+  };
+  const ctx = {
+    document: {getElementById: id => buttons[id]}, warstwy,
+    selectedMainCategories: new Set(['URBEX']), normalizeMainCategory: value => value,
+    map: {hasLayer: obj => obj.attached, removeLayer: obj => { obj.attached = false; }},
+    hideMainPinsInTripMode: false, pinsFirestoreLoaded: true, tripPlannerMode: 'pins',
+    triggerMarkerRender() {}, loadLayerVisibilityStates: () => ({}),
+    saveLayerVisibilityStates(states) {
+      assert.deepEqual(Object.keys(states), ['a', 'b']);
+      for (const name of Object.keys(states)) warstwy[name].visible = states[name];
+    },
+    generujListeWarstw() {}
+  };
+  runInNewContext(section('function isOfficialPinsLayer', 'window.applyTripPlannerPinVisibility ='), ctx);
+  ctx.updateMainPinsVisibilityToggleLabels();
+  assert.equal(buttons.mainPinsVisibilityToggle.textContent, 'Pokaż pinezki');
+  buttons.mainPinsVisibilityToggle.click();
+  assert.ok(warstwy.a.layer.attached && warstwy.b.layer.attached);
+  assert.equal(buttons.tripPinsVisibilityToggle.textContent, 'Ukryj pinezki');
+  warstwy.b.visible = warstwy.b.layer.attached = false;
+  buttons.tripPinsVisibilityToggle.click();
+  assert.equal(warstwy.a.layer.attached, false);
+  assert.equal(warstwy.search.layer.attached, true);
+  assert.equal(buttons.mainPinsVisibilityToggle.textContent, 'Pokaż pinezki');
+  buttons.mainPinsVisibilityToggle.click();
+  assert.equal(warstwy.a.layer.attached, true);
+  assert.equal(warstwy.b.layer.attached, false);
+});

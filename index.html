@@ -12,11 +12,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-26 v.0.755';
+    const BUILD_VERSION = '2026-12-26 v.0.756';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-12-26-v0.754" />
+  <link rel="stylesheet" href="style.css?v=2026-12-26-v0.756" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
@@ -2378,6 +2378,7 @@ img.emoji {
 
 /* FIX: brak rozciągania w pickerze */
 .emoji-picker-grid img {
+  max-width: 100%;
   height: 1.8em !important;
   width: 1.8em !important;
   object-fit: contain;
@@ -2401,34 +2402,37 @@ img.emoji {
   border-radius: 8px;
   padding: 6px;
   box-sizing: content-box;
-  width: var(--emoji-picker-grid-width);
-  max-width: calc(100vw - 24px);
+  width: calc(var(--emoji-picker-grid-width) + 18px);
+  max-width: calc(100vw - 44px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
-.emoji-picker-close-btn {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 22px;
-  height: 22px;
-  min-height: 22px;
+/* Osobny wiersz nad siatką, niezależny od stylów przycisków formularza. */
+.emoji-picker-panel > button.emoji-picker-close-btn,
+#mobilePinModal .emoji-picker-panel > button.emoji-picker-close-btn {
+  position: static;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  margin: 0 0 4px auto;
   padding: 0;
   border-radius: 50%;
-  border: 1px solid rgba(255,255,255,0.28);
+  border: 1px solid #484e5e;
   background: #2a2f3d;
   color: #fff;
-  line-height: 1;
-  font-weight: 800;
   cursor: pointer;
-  z-index: 1;
 }
 .emoji-picker-close-btn:hover { background: #3a4050; }
 .emoji-picker-grid {
   position: static;
   display: grid;
-  grid-template-columns: repeat(var(--emoji-picker-columns), var(--emoji-picker-item-size));
+  grid-template-columns: repeat(var(--emoji-picker-columns), minmax(0, 1fr));
+  justify-items: center;
   gap: var(--emoji-picker-gap);
-  width: var(--emoji-picker-grid-width);
+  width: 100%;
+  box-sizing: border-box;
   max-width: 100%;
   max-height: min(280px, 45vh);
   overflow-y: auto;
@@ -2441,7 +2445,7 @@ img.emoji {
   grid-template-columns: 1fr auto;
   align-items: center;
   gap: 6px;
-  width: var(--emoji-picker-grid-width);
+  width: 100%;
   max-width: 100%;
   margin-top: 6px;
   padding-top: 6px;
@@ -9319,7 +9323,7 @@ function emojiHtml(str, hue = 0) {
       closeBtn.className = 'emoji-picker-close-btn';
       closeBtn.setAttribute('aria-label', 'Zamknij wybór emoji');
       closeBtn.title = 'Zamknij';
-      closeBtn.textContent = '✕';
+      closeBtn.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 3L13 13M13 3L3 13"/></svg>';
       closeBtn.addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();
@@ -16539,16 +16543,49 @@ function getTripPointEmoji(p) {
       trip.days.forEach(d => { d.highlight = d.id === activeTripDayId; });
     }
 
-    function updateMainPinsVisibilityToggleLabels() {
-      const label = hideMainPinsInTripMode ? 'Pokaż pinezki' : 'Ukryj pinezki';
-      ['tripPinsVisibilityToggle', 'mainPinsVisibilityToggle'].forEach(id => {
-        const btn = document.getElementById(id);
-        if (btn) btn.textContent = label;
-      });
+    function isOfficialPinsLayer(layer) {
+      return !!layer && !layer.temporary && Array.isArray(layer.lista);
     }
 
-    function isOfficialPinsLayer(layer) {
-      return !!(layer && Array.isArray(layer.lista) && layer.lista.some(p => (p?.sourceCollection || 'pinezki2') === 'pinezki2'));
+    function activePinLayers() {
+      return Object.entries(warstwy).filter(([, layer]) =>
+        isOfficialPinsLayer(layer) && layer.lista.length &&
+        selectedMainCategories.has(normalizeMainCategory(layer.mainCategory)));
+    }
+
+    function updateMainPinsVisibilityToggleLabels() {
+      const shown = !hideMainPinsInTripMode && activePinLayers().some(([, layer]) => layer.visible !== false);
+      for (const id of ['tripPinsVisibilityToggle', 'mainPinsVisibilityToggle']) {
+        const btn = document.getElementById(id);
+        if (btn) btn.textContent = shown ? 'Ukryj pinezki' : 'Pokaż pinezki';
+      }
+    }
+
+    function toggleMainPinsVisibility() {
+      const layers = activePinLayers();
+      if (!layers.length) {
+        if (!pinsFirestoreLoaded && window.innerWidth <= 700) return handleLoadPinsFromButton();
+        showToast('Brak pinezek w wybranej kategorii.');
+        return;
+      }
+      const anyEnabled = layers.some(([, layer]) => layer.visible !== false);
+      hideMainPinsInTripMode = anyEnabled && !hideMainPinsInTripMode;
+      // Zachowaj wybór warstw przy chwilowym ukryciu. Gdy wszystkie są
+      // odznaczone, włącz warstwy bieżącej kategorii w jednym przebiegu.
+      if (!anyEnabled) {
+        const states = loadLayerVisibilityStates();
+        for (const [name, layer] of layers) {
+          if (pinsFirestoreLoaded) states[name] = true;
+          else previewLocalLayer(layer);
+        }
+        if (pinsFirestoreLoaded) saveLayerVisibilityStates(states);
+        generujListeWarstw({ deferMarkerVisibilityUpdate: true });
+      }
+      applyTripPlannerPinVisibility();
+    }
+
+    for (const id of ['tripPinsVisibilityToggle', 'mainPinsVisibilityToggle']) {
+      document.getElementById(id)?.addEventListener('click', toggleMainPinsVisibility);
     }
 
     function applyTripMainPinsVisibility() {
@@ -17809,6 +17846,7 @@ function getTripPointEmoji(p) {
         setLayerVisibilityState(layerName, normalizedVisible);
       }
 
+      updateMainPinsVisibilityToggleLabels();
       updateAdaptiveClusteringMode(`layer-visible:${normalizedOptions.source}`);
 
       if (normalizedOptions.force) {
@@ -18154,6 +18192,8 @@ function getTripPointEmoji(p) {
         initialLayerVisibilitySet = true;
       }
 
+      if (hideMainPinsInTripMode) applyTripMainPinsVisibility();
+      updateMainPinsVisibilityToggleLabels();
       applySearchFilter();
       allLayersCollapsed = Object.values(warstwy).every(w => !!w.collapsed);
       if (collapseAllBtn) {
@@ -20475,9 +20515,6 @@ function confirmLayerDelete() {
       const trip = getActiveTrip();
       if (trip) fitMapToTripPoints(getAllActiveTripPoints(trip), { maxZoom: 15, pad: 0.2 });
     });
-    const toggleMainPinsVisibility = () => { hideMainPinsInTripMode = !hideMainPinsInTripMode; applyTripPlannerPinVisibility(); };
-    document.getElementById('tripPinsVisibilityToggle')?.addEventListener('click', toggleMainPinsVisibility);
-    document.getElementById('mainPinsVisibilityToggle')?.addEventListener('click', toggleMainPinsVisibility);
     document.getElementById('tripNewBtn')?.addEventListener('click', async () => {
       const user = firebase.auth().currentUser;
       if (!user) { showToast('Najpierw zaloguj się'); return; }
