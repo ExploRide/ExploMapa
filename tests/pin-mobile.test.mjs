@@ -182,3 +182,30 @@ test('expanded layers last only until reload on mobile, independently of desktop
   assert.deepEqual({...openPage(true).loadLayerCollapseStates()}, {});
   assert.deepEqual({...openPage(false).loadLayerCollapseStates()}, {'Opuszczone Polska': false});
 });
+
+test('pin confirmation works before page initialization and only deletes the current pin', () => {
+  const deleted = [];
+  const question = {};
+  const modal = {
+    querySelector: () => question,
+    showModal() { this.open = true; },
+    close() { this.open = false; }
+  };
+  const ctx = {
+    document: {getElementById: () => modal},
+    findPinById: id => ({id, nazwa: id}),
+    deletePinLocal: id => deleted.push(id)
+  };
+  runInNewContext(section('function openDeleteModal', 'function finalizePinsBulkMutation'), ctx);
+  const click = id => modal.onclick({target: {closest: selector => selector === '#' + id}});
+  ctx.openDeleteModal('first');
+  click('deleteConfirmNo');
+  assert.equal(modal.open, false);
+  assert.deepEqual(deleted, []);
+  let closed = false;
+  ctx.openDeleteModal('second', null, () => { closed = true; });
+  click('deleteConfirmYes');
+  assert.equal(modal.open, false);
+  assert.equal(closed, true);
+  assert.deepEqual(deleted, ['second']);
+});

@@ -12,11 +12,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-26 v.0.760';
+    const BUILD_VERSION = '2026-12-26 v.0.761';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-12-26-v0.760" />
+  <link rel="stylesheet" href="style.css?v=2026-12-26-v0.761" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
@@ -1747,8 +1747,16 @@ body:not(.trip-planner-mode) .trip-planner-panel {
   display: none;
 }
 
+#deleteModal[open] { display: flex; }
+#deleteModal::backdrop { background: transparent; }
 #deleteModal {
-  display: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
   position: fixed;
   top: 0;
   left: 0;
@@ -3399,9 +3407,12 @@ html body .osm-overlay-label, html body details, html body summary, html body la
 html body button, html body input, html body select, html body textarea {
   font-size: calc(12px * var(--ui-scale)) !important;
 }
-html body #sidebar { width: var(--sidebar-width, calc(264px * var(--ui-scale))); }
+html body #sidebar { width: var(--sidebar-width, calc(272px * var(--ui-scale))); }
 html body #basemap-switcher { width: calc(264px * var(--ui-scale)); }
-html body.mobile-layout #sidebar,
+html body #lista-warstw { padding-right: 8px; }
+html body.mobile-layout #sidebar {
+  width: min(calc(268px * var(--ui-scale)), calc(100vw - 52px));
+}
 html body.mobile-layout #basemap-switcher {
   width: min(calc(260px * var(--ui-scale)), calc(100vw - 52px));
 }
@@ -18818,27 +18829,6 @@ function getTripPointEmoji(p) {
       });
     }
 
-    const delModal = document.getElementById('deleteModal');
-    const deleteYesBtn = document.getElementById('deleteConfirmYes');
-    const deleteNoBtn = document.getElementById('deleteConfirmNo');
-    if (delModal && deleteYesBtn && deleteNoBtn) {
-      deleteYesBtn.addEventListener('click', () => {
-        const pending = pendingPinDeletion;
-        closeDeleteModal();
-        if (!pending) return;
-        if (!deletePinLocal(pending.id)) {
-          showToast('Nie udało się znaleźć pinezki do usunięcia.');
-          return;
-        }
-        if (pending.popup) map.closePopup(pending.popup);
-        pending.closeForm?.();
-      });
-      deleteNoBtn.addEventListener('click', closeDeleteModal);
-      delModal.addEventListener('click', e => {
-        if (e.target === delModal) closeDeleteModal();
-      });
-    }
-
     const layerDelModal = document.getElementById("layerDeleteModal");
     if (layerDelModal) {
       document.getElementById("layerDeleteConfirmYes").addEventListener("click", confirmLayerDelete);
@@ -19016,26 +19006,39 @@ function getTripPointEmoji(p) {
     return finalPhotos;
   }
 
-  let pendingPinDeletion = null;
-
   function openDeleteModal(id, popup = null, closeForm = null) {
     const modal = document.getElementById('deleteModal');
-    if (!modal) return;
     const pin = findPinById(id);
     if (!pin) {
       showToast('Nie udało się znaleźć pinezki do usunięcia.');
       return;
     }
-    pendingPinDeletion = { id: pin.id, popup, closeForm };
-    modal.querySelector('#deleteModalContent div').textContent =
+    if (!modal || modal.open) return;
+    modal.querySelector('#deleteQuestion').textContent =
       `Czy na pewno chcesz usunąć pinezkę ${pin.nazwa}?`;
-    modal.style.display = 'flex';
+    // Okno może zostać otwarte jeszcze przed DOMContentLoaded.
+    modal.onclick = event => {
+      if (event.target === modal || event.target.closest('#deleteConfirmNo')) {
+        closeDeleteModal();
+      } else if (event.target.closest('#deleteConfirmYes') && modal.open) {
+        closeDeleteModal();
+        if (!deletePinLocal(pin.id, true, { skipCloseModal: true })) {
+          showToast('Nie udało się znaleźć pinezki do usunięcia.');
+          return;
+        }
+        if (popup) map.closePopup(popup);
+        closeForm?.();
+      }
+    };
+    modal.oncancel = () => { modal.onclick = null; };
+    modal.showModal();
   }
 
   function closeDeleteModal() {
-    pendingPinDeletion = null;
     const modal = document.getElementById('deleteModal');
-    if (modal) modal.style.display = 'none';
+    if (!modal?.open) return;
+    modal.onclick = null;
+    modal.close();
   }
 
   function finalizePinsBulkMutation() {
@@ -19786,13 +19789,13 @@ function confirmLayerDelete() {
     </div>
   </div>
 
-  <div id="deleteModal">
+  <dialog id="deleteModal" aria-labelledby="deleteQuestion">
     <div id="deleteModalContent">
-      <div>Czy na pewno chcesz usunąć pinezkę?</div>
-      <button id="deleteConfirmYes">TAK</button>
-      <button id="deleteConfirmNo">NIE</button>
+      <div id="deleteQuestion">Czy na pewno chcesz usunąć pinezkę?</div>
+      <button type="button" id="deleteConfirmYes">TAK</button>
+      <button type="button" id="deleteConfirmNo" autofocus>NIE</button>
     </div>
-  </div>
+  </dialog>
     <div id="layerDeleteModal">
       <div id="layerDeleteModalContent">
         <div>Czy na pewno chcesz usunąć warstwę i wszystkie jej pinezki?</div>

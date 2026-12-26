@@ -2016,9 +2016,10 @@ html body .mobile-pin-actions {
   font-size: 13px;
 }
 .rating-buttons { display: inline-flex; max-width: 100%; }
+.rating-buttons .rating-star { transform: translateY(-4px); }
 .rating-stars {
   display: inline-flex;
-  vertical-align: middle;
+  vertical-align: -1px;
   gap: 5px;
   margin-inline: 4px;
 }
