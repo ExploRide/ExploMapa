@@ -12,11 +12,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-28 v.0.770';
+    const BUILD_VERSION = '2026-12-28 v.0.771';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-12-28-v0.770" />
+  <link rel="stylesheet" href="style.css?v=2026-12-28-v0.771" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
@@ -3932,13 +3932,6 @@ body > .list-dropdown > :is(div, span) {
           Filtry
         </button>
       </div>
-      <div class="pin-filter-row">
-        <label class="pin-map-search-toggle">
-          <input type="checkbox" id="pinMapSearchToggle" role="switch" checked>
-          Filtruj na mapie
-        </label>
-        <button id="loadPinsBtn">Załaduj pinezki</button>
-      </div>
       <div id="sidebarTopControls">
       <select id="sortowanie">
         <option value="dateDesc">Sortuj wg daty – od najnowszych</option>
@@ -3969,6 +3962,13 @@ body > .list-dropdown > :is(div, span) {
       <div class="layer-actions-row">
         <button id="toggleVisibility">Ukryj warstwy</button>
       </div>
+      </div>
+      <div class="pin-filter-row">
+        <label class="pin-map-search-toggle">
+          <input type="checkbox" id="pinMapSearchToggle" role="switch" checked>
+          Filtruj na mapie
+        </label>
+        <button id="loadPinsBtn">Załaduj pinezki</button>
       </div>
       <div id="mainCategoryFilters" class="main-category-filters">
         <div class="main-category-options" role="radiogroup" aria-label="Kategoria główna">
