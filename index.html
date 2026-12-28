@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <title>ExploMapa</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <link rel="preload" as="script" href="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js">
+  <link rel="preload" as="script" href="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js">
   <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#000000" />
   <style>html { background-color: #1e1e1e; }</style>
@@ -12,15 +14,15 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-28 v.0.771';
+    const BUILD_VERSION = '2026-12-28 v.0.772';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-12-28-v0.771" />
+  <link rel="stylesheet" href="style.css?v=2026-12-28-v0.772" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
-  <script src="https://cdn.jsdelivr.net/npm/twemoji@14.0.2/dist/twemoji.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/twemoji@14.0.2/dist/twemoji.min.js" crossorigin="anonymous"></script>
   <style>
     html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; font-family: sans-serif; background-color: #1e1e1e; color: #f0f0f0;}
     #map, #sidebar, #basemap-switcher, #layer-editor, #route-editor { display: none; }
@@ -4311,10 +4313,29 @@ body > .list-dropdown > :is(div, span) {
 
   <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
+  <script>
+    // Start restoring the session while the rest of the map downloads.
+    const firebaseConfig = {
+      apiKey: "AIzaSyBj8xPy81NaxFwHmBL3ni_UVjYKFZflyv0",
+      authDomain: "exploridemap.firebaseapp.com",
+      projectId: "exploridemap",
+      storageBucket: "exploridemap.firebasestorage.app",
+      messagingSenderId: "1074659589759",
+      appId: "1:1074659589759:web:f8bdffc15d41d47ac8094a",
+      measurementId: "G-2JHQZ6HXTM"
+    };
+
+    if (!firebase.apps.length) {
+      firebase.initializeApp(firebaseConfig);
+    }
+    firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(err => {
+      console.warn("Nie udało się ustawić trwałej sesji logowania:", err);
+    });
+  </script>
   <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-storage-compat.js"></script>
   <script src="offline-uploads.js?v=2026-05-26-savefix-1"></script>
-  <script src="firestore-setup.js?v=2026-05-26-savefix-1"></script>
+  <script src="firestore-setup.js?v=2026-12-28-v0.772"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
   <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
@@ -5314,10 +5335,6 @@ function slugify(str) {
         return auth.signInWithRedirect(provider);
       }
     }
-
-    firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(err => {
-      console.warn("Nie udało się ustawić trwałej sesji logowania:", err);
-    });
 
     const hadRememberedAuth = localStorage.getItem(AUTH_REMEMBER_KEY) === "1";
     if (hadRememberedAuth) {
@@ -19947,26 +19964,9 @@ function confirmLayerDelete() {
     </div>
   </div>
   <script type="module">
-  // === Konfiguracja Firebase (wstaw tylko jeśli nie inicjalizujesz gdzie indziej) ===
-  const firebaseConfig = {
-    apiKey: "AIzaSyBj8xPy81NaxFwHmBL3ni_UVjYKFZflyv0",
-    authDomain: "exploridemap.firebaseapp.com",
-    projectId: "exploridemap",
-    storageBucket: "exploridemap.firebasestorage.app",
-    messagingSenderId: "1074659589759",
-    appId: "1:1074659589759:web:f8bdffc15d41d47ac8094a",
-    measurementId: "G-2JHQZ6HXTM"
-  };
-
-  // === Firebase v10 ===
-  import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getFirestore, collection, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-  import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-
-  const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
-  const db = getFirestore(app);
-  const auth = getAuth(app);
-  const provider = new GoogleAuthProvider();
+  // Share the map's authenticated client with the emoji editor.
+  const { auth, db } = window;
+  const provider = new firebase.auth.GoogleAuthProvider();
 
   // === CSS + UI (jak wcześniej) ===
   const css = `
@@ -20138,13 +20138,12 @@ function confirmLayerDelete() {
   }
 
   // Auth UI
-  onAuthStateChanged(auth, user => {
-    document.body.classList.toggle('authenticated', !!user);
+  auth.onAuthStateChanged(user => {
     if (user) { els.user.textContent = `Zalogowany: ${user.email}`; els.login.textContent = 'Zmień konto'; }
     else { els.user.textContent = 'Niezalogowany'; els.login.textContent = 'Zaloguj Google'; }
   });
   els.login.addEventListener('click', async () => {
-    try { await signInWithPopup(auth, provider); }
+    try { await auth.signInWithPopup(provider); }
     catch(e){ log('❌ Błąd logowania: ' + e.message); }
   });
 
@@ -20166,7 +20165,7 @@ function confirmLayerDelete() {
 
     try{
       log('Szukam w "pinezki2"…');
-      const snap = await getDocs(collection(db, 'pinezki2'));
+      const snap = await db.collection('pinezki2').get();
       const matched = [];
       snap.forEach(docSnap => {
         const d = docSnap.data() || {}; const nazwa = (d.nazwa ?? '').toString();
@@ -20179,7 +20178,7 @@ function confirmLayerDelete() {
       const BATCH_LIMIT = 500; let ok=0,bad=0,skip=0;
       for (let i=0;i<matched.length && !abortFlag;i+=BATCH_LIMIT){
         const slice = matched.slice(i,i+BATCH_LIMIT);
-        const batch = writeBatch(db); let writes=0;
+        const batch = db.batch(); let writes=0;
         for (const m of slice){
           if (onlyEmpty && (m.currentEmoji!==undefined && m.currentEmoji!==null && m.currentEmoji!=='')){ skip++; setCounters({skip}); continue; }
           batch.update(m.ref, { emoji: emojiVal }); writes++; log(`✏️ [${m.id}] "${m.nazwa}" → emoji = ${JSON.stringify(emojiVal)}`);

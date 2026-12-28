@@ -1,18 +1,4 @@
-// Firebase and PWA setup
-// Replace placeholders with real Firebase config before deployment
-const firebaseConfig = {
-  apiKey: "AIzaSyBj8xPy81NaxFwHmBL3ni_UVjYKFZflyv0",
-  authDomain: "exploridemap.firebaseapp.com",
-  projectId: "exploridemap",
-  storageBucket: "exploridemap.firebasestorage.app",
-  messagingSenderId: "1074659589759",
-  appId: "1:1074659589759:web:f8bdffc15d41d47ac8094a",
-  measurementId: "G-2JHQZ6HXTM"
-};
-
-if (!firebase.apps.length) {
-  firebase.initializeApp(firebaseConfig);
-}
+// Auth starts in index.html before Firestore and Storage load.
 const db = firebase.firestore();
 const auth = firebase.auth();
 const storage = firebase.storage();
@@ -25,16 +11,10 @@ window.storage = storage;
 if (db.enablePersistence) {
   db.enablePersistence({ synchronizeTabs: true }).catch(console.error);
 }
-auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+
 
 const provider = new firebase.auth.GoogleAuthProvider();
 window.signInWithGoogle = () => auth.signInWithPopup(provider);
-
-auth.onAuthStateChanged(user => {
-  if (user && user.email !== 'eksplorajder@gmail.com') {
-    alert('Brak dostępu dla ' + user.email);
-  }
-});
 
 window.addPinOffline = async function({ lat, lng, name, opis, warstwa, emoji, emojiHue = 0, emojiDefault, kategoriaGlowna = 'URBEX' }){
   const hadExplicitEmoji = !!String(emoji || '').trim();

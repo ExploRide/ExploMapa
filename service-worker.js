@@ -15,10 +15,10 @@ const tileCacheStats = {
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=2026-12-28-v0.771',
+  './style.css?v=2026-12-28-v0.772',
   './offline-uploads.js?v=2026-05-26-savefix-1',
   './pin-import.js?v=2026-11-23-0693',
-  './firestore-setup.js?v=2026-05-26-savefix-1',
+  './firestore-setup.js?v=2026-12-28-v0.772',
   './leaflet-tilelayer-wmts.js?v=2026-11-24',
   './manifest.json',
   './fav1080.png',
