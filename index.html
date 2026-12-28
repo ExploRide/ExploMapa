@@ -12,11 +12,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-26 v.0.764';
+    const BUILD_VERSION = '2026-12-28 v.0.765';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-12-26-v0.764" />
+  <link rel="stylesheet" href="style.css?v=2026-12-28-v0.765" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
@@ -10575,6 +10575,17 @@ function emojiHtml(str, hue = 0) {
           dy = popupRect.bottom - maxBottom;
         }
 
+        if (mobileLayout && popupEl.classList.contains('address-popup')) {
+          // Wyśrodkuj kartę, pomijając grot. Zostaw miejsce na X nad kartą.
+          const card = popupEl.querySelector('.leaflet-popup-content-wrapper').getBoundingClientRect();
+          const close = popupEl.querySelector('.leaflet-popup-close-button');
+          const top = minTop + (close ? card.top - close.getBoundingClientRect().top : 0);
+          const targetY = (mapRect.top + mapRect.bottom - card.height) / 2;
+          const targetX = (mapRect.left + mapRect.right - card.width) / 2;
+          dx = Math.round(card.left - Math.max(maxLeft, Math.min(targetX, maxRight - card.width)));
+          dy = Math.round(card.top - Math.max(top, Math.min(targetY, maxBottom - card.height)));
+        }
+
         popup._autoPanHandledToken = token;
         popupAutoPanState.lastRunTs = Date.now();
 
@@ -15413,6 +15424,8 @@ function showRoutePopup(pinId, tr, latlng) {
       searchLayer = { lista: [], layer: createPinLayer().addTo(map), collapsed: true, emoji: '', temporary: true };
       warstwy['wyszukane'] = searchLayer;
       const latlng = L.latLng(latNum, lngNum);
+      const mobile = shouldUseMobileLayout();
+      map.setView(latlng, 16, mobile ? { animate: false } : {});
       searchMarker = L.marker(latlng, {icon: greenIcon}).addTo(searchLayer.layer);
       const coordsDisplay = formatCoords(latNum, lngNum);
       const container = document.createElement('div');
@@ -15432,7 +15445,7 @@ function showRoutePopup(pinId, tr, latlng) {
           <button class="popup-route-btn" id="addSearchPin"><span class="popup-action-svg" style="--popup-icon-url: url('icons/location.svg')" aria-hidden="true"></span><span>Dodaj pinezkę</span></button>
           <button class="popup-route-btn" id="addSearchToTripBtn"><span class="popup-action-svg" style="--popup-icon-url: url('icons/backpack.svg')" aria-hidden="true"></span><span>+ Do tripa</span></button>
         </div>`;
-      searchMarker.bindPopup(container).openPopup();
+      searchMarker.bindPopup(container, { className: 'address-popup', autoPan: !mobile }).openPopup();
       container.querySelector('#addSearchPin').addEventListener('click', event => {
         event.stopPropagation();
         searchMarker?.closePopup();
@@ -15692,7 +15705,6 @@ function showRoutePopup(pinId, tr, latlng) {
             return;
           }
           if (result.isCoordinateInput && shouldNormalizeCoordinateDisplay(q)) input.value = result.label;
-          map.setView([result.lat, result.lng], 16);
           showSearchMarker(result.lat, result.lng, result.label || q);
         } catch (err) {
           console.error('Geocoding error', err);
@@ -15766,7 +15778,6 @@ function showRoutePopup(pinId, tr, latlng) {
                   if (event) event.preventDefault();
                   input.value = item.display_name;
                   suggestions.style.display = 'none';
-                  map.setView([item.lat, item.lon], 16);
                   showSearchMarker(item.lat, item.lon, item.display_name);
                 };
                 div.addEventListener('pointerup', selectSuggestion);

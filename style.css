@@ -775,17 +775,17 @@ html body .leaflet-popup-close-button {
 }
 
 /* Przycisk Leaflet pozostaje poza przewijaną treścią pinezki. */
-.leaflet-popup:has(.popup-edit-pin-btn) {
+.leaflet-popup:is(:has(.popup-edit-pin-btn), .address-popup) {
   --pin-close-size: 26px;
   --pin-close-icon: 16px;
 }
 @media (max-width: 700px), (pointer: coarse) {
-  .leaflet-popup:has(.popup-edit-pin-btn) {
+  .leaflet-popup:is(:has(.popup-edit-pin-btn), .address-popup) {
     --pin-close-size: 32px;
     --pin-close-icon: 18px;
   }
 }
-.leaflet-popup:has(.popup-edit-pin-btn) > a.leaflet-popup-close-button {
+.leaflet-popup:is(:has(.popup-edit-pin-btn), .address-popup) > a.leaflet-popup-close-button {
   top: calc(8px - var(--pin-close-size));
   right: 0;
   display: grid;
@@ -800,11 +800,11 @@ html body .leaflet-popup-close-button {
   box-shadow: 0 2px 6px #0005;
   z-index: 2;
 }
-.leaflet-popup:has(.popup-edit-pin-btn) > .leaflet-popup-close-button span {
+.leaflet-popup:is(:has(.popup-edit-pin-btn), .address-popup) > .leaflet-popup-close-button span {
   display: none;
 }
-.leaflet-popup:has(.popup-edit-pin-btn) > .leaflet-popup-close-button::before,
-.leaflet-popup:has(.popup-edit-pin-btn) > .leaflet-popup-close-button::after {
+.leaflet-popup:is(:has(.popup-edit-pin-btn), .address-popup) > .leaflet-popup-close-button::before,
+.leaflet-popup:is(:has(.popup-edit-pin-btn), .address-popup) > .leaflet-popup-close-button::after {
   content: "";
   grid-area: 1 / 1;
   width: var(--pin-close-icon);
@@ -813,7 +813,7 @@ html body .leaflet-popup-close-button {
   background: currentColor;
   transform: rotate(45deg);
 }
-.leaflet-popup:has(.popup-edit-pin-btn) > .leaflet-popup-close-button::after {
+.leaflet-popup:is(:has(.popup-edit-pin-btn), .address-popup) > .leaflet-popup-close-button::after {
   transform: rotate(-45deg);
 }
 
