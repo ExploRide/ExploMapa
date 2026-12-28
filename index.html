@@ -12,11 +12,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-28 v.0.769';
+    const BUILD_VERSION = '2026-12-28 v.0.770';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-12-28-v0.769" />
+  <link rel="stylesheet" href="style.css?v=2026-12-28-v0.770" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
@@ -539,7 +539,7 @@
       display: flex;
       align-items: center;
       gap: 6px;
-      margin-bottom: 8px;
+      margin-bottom: 0;
       flex-shrink: 0;
     }
     .pin-map-search-toggle {
@@ -547,7 +547,7 @@
       align-items: center;
       gap: 8px;
       min-height: 28px;
-      margin-bottom: 8px;
+      margin-bottom: 0;
       flex-shrink: 0;
       font-size: 12px;
       cursor: pointer;
@@ -1592,10 +1592,7 @@ body.trip-planner-mode .trip-mode-toggle { display:flex !important; }
 .trip-planner-panel { background:#17191f; border:1px solid var(--ui-border); border-radius:var(--ui-radius-sm); padding:8px; margin-bottom:8px; }
 .trip-select-row { display:flex; gap:6px; margin-bottom:8px; }
 .trip-planner-toggle-row { border-top:1px solid var(--ui-border); }
-.main-pins-toggle-row { margin-top:4px; display:flex; gap:4px; align-items:center; }
 #tripPinsVisibilityToggle, #mainPinsVisibilityToggle, #collapseAllLayers { width:100%; background:#1d2028; color:#eee; border:1px solid var(--ui-border); border-radius:var(--ui-radius-sm); font-size:12px; padding:6px; cursor:pointer; }
-.main-pins-toggle-row #collapseAllLayers,
-.main-pins-toggle-row #mainPinsVisibilityToggle { flex:1 1 0; min-width:0; width:auto; font-size:11px; line-height:1.1; padding:6px 4px; white-space:nowrap; }
 #tripActiveBox { border-top:1px solid var(--ui-border); margin-top:8px; padding-top:8px; max-height:min(68vh, calc(100dvh - 180px)); overflow-y:auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 .trip-select-row select,.trip-select-row button { background:#1d2028; color:#eee; border:1px solid var(--ui-border); border-radius:var(--ui-radius-sm); font-size:12px; padding:5px; }
 .trip-day-card { border:1px solid var(--ui-border); border-radius:var(--ui-radius-sm); padding:7px; margin-bottom:8px; background:#1d2028; }
@@ -1637,6 +1634,7 @@ body.trip-planner-mode .trip-planner-panel {
 body:not(.trip-planner-mode) .trip-planner-panel {
   display: none !important;
 }
+
 
 .popup-route-btn,
 .popup-direct-route-btn,
@@ -2127,13 +2125,28 @@ body.mobile-layout .popup-description.scrollable {
   margin: 6px 0;
 }
 .main-category-filters {
-  padding: 8px 8px 0;
   display: grid;
-  gap: 4px;
+  gap: 8px;
+  margin-top: 4px;
+  container-type: inline-size;
 }
-.main-category-title {
-  font-weight: 700;
-  font-size: 12px;
+.main-pins-toggle-row {
+  display: grid;
+  grid-template-columns: minmax(44px, 1fr) auto auto;
+  gap: 6px;
+  align-items: center;
+}
+.main-pins-toggle-row #collapseAllLayers,
+.main-pins-toggle-row #mainPinsVisibilityToggle {
+  width: auto;
+  min-width: 0;
+  font-size: calc(11px * var(--ui-scale)) !important;
+  min-height: 30px;
+  padding: 4px;
+  line-height: 1.15;
+}
+@container (max-width: 235px) {
+  .main-pins-toggle-row { grid-template-columns: 1fr 1.4fr 1fr; }
 }
 .main-category-section {
   margin-bottom: 8px;
@@ -3049,9 +3062,7 @@ img.emoji {
       flex-shrink: 0;
     }
 
-    #mainCategoryFilters {
-      margin-top: 0;
-    }
+
 
     #mainCategoryFilters .main-category-options {
       display: grid;
@@ -3180,13 +3191,25 @@ img.emoji {
       backdrop-filter: blur(4px);
     }
 
-    #mobileControlsToggle {
+    #sidebar-inner { gap: 8px; }
+    .pin-filter-row {
       display: flex;
-      width: 100%;
-      justify-content: space-between;
       align-items: center;
-      text-align: left;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
     }
+    #mobileControlsToggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      width: auto;
+      min-height: 30px;
+      padding: 4px 8px;
+    }
+    #mobileControlsToggle[aria-expanded="true"] { background: #505663; }
+    body.trip-planner-mode #mobileControlsToggle { display: none; }
 
     #sidebarTopControls {
       display: flex;
@@ -3259,7 +3282,7 @@ img.emoji {
     }
 
     @media (max-width: 700px) {
-      #mobileControlsToggle { margin-bottom: 6px; }
+
 
       #sidebarTopControls {
         display: none;
@@ -3902,14 +3925,20 @@ body > .list-dropdown > :is(div, span) {
       <div class="search-input-row">
         <input type="text" id="wyszukiwarka" placeholder="Szukaj pinezki...">
         <button id="clearWyszukiwarkaBtn" type="button" aria-label="Wyczyść wyszukiwarkę">✕</button>
+        <button id="mobileControlsToggle" type="button" aria-expanded="false" aria-controls="sidebarTopControls">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+            <path d="M2 7h5m5 0h10M2 17h10m5 0h5"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>
+          </svg>
+          Filtry
+        </button>
       </div>
-      <label class="pin-map-search-toggle">
-        <input type="checkbox" id="pinMapSearchToggle" role="switch" checked>
-        Filtruj na mapie
-      </label>
-      <button id="mobileControlsToggle" type="button" aria-expanded="false" aria-controls="sidebarTopControls">
-        Filtry i akcje <span class="mobile-controls-indicator">▼</span>
-      </button>
+      <div class="pin-filter-row">
+        <label class="pin-map-search-toggle">
+          <input type="checkbox" id="pinMapSearchToggle" role="switch" checked>
+          Filtruj na mapie
+        </label>
+        <button id="loadPinsBtn">Załaduj pinezki</button>
+      </div>
       <div id="sidebarTopControls">
       <select id="sortowanie">
         <option value="dateDesc">Sortuj wg daty – od najnowszych</option>
@@ -3942,8 +3971,7 @@ body > .list-dropdown > :is(div, span) {
       </div>
       </div>
       <div id="mainCategoryFilters" class="main-category-filters">
-        <div class="main-category-title" id="mainCategoryTitle">Kategoria główna</div>
-        <div class="main-category-options" role="radiogroup" aria-labelledby="mainCategoryTitle">
+        <div class="main-category-options" role="radiogroup" aria-label="Kategoria główna">
           <label><input type="radio" name="mainCategoryFilter" value="URBEX"><span>URBEX</span></label>
           <label title="Obie kategorie">
             <input type="radio" name="mainCategoryFilter" value="both" aria-label="Obie kategorie" checked>
@@ -3957,13 +3985,10 @@ body > .list-dropdown > :is(div, span) {
           <label><input type="radio" name="mainCategoryFilter" value="TURYSTYCZNE"><span>TURYSTYKA</span></label>
         </div>
         <div class="main-pins-toggle-row">
-          <button id="collapseAllLayers" type="button">Rozwiń</button>
+          <div id="pinTotalCounter" class="pin-total-counter">0 miejsc</div>
+          <button id="collapseAllLayers" type="button">Rozwiń wszystkie</button>
           <button id="mainPinsVisibilityToggle" type="button">Ukryj pinezki</button>
         </div>
-      </div>
-      <div class="pin-counter-actions-row">
-        <div id="pinTotalCounter" class="pin-total-counter">Liczba miejsc: 0</div>
-        <button id="loadPinsBtn">Załaduj pinezki</button>
       </div>
       <div id="tripPlannerPanel" class="trip-planner-panel" style="display:none;">
         <h3>Plan tripu</h3>
@@ -5200,7 +5225,6 @@ function slugify(str) {
       const desktopFilterToggle = document.getElementById("desktopFiltersToggle");
       const desktopFilterIndicator = desktopFilterToggle ? desktopFilterToggle.querySelector(".desktop-filter-indicator") : null;
       if (!controlsWrap || !controlsToggle) return;
-      const indicator = controlsToggle.querySelector(".mobile-controls-indicator");
       const mobileMode = document.body.classList.contains("mobile-layout");
       if (desktopFilterDropdown && desktopFilterToggle) {
         if (mobileMode) {
@@ -5215,7 +5239,6 @@ function slugify(str) {
       }
       const isOpen = controlsWrap.classList.contains("mobile-open");
       controlsToggle.setAttribute("aria-expanded", String(isOpen));
-      if (indicator) indicator.textContent = isOpen ? "▲" : "▼";
     }
 
     function showLoginScreen() {
@@ -6940,7 +6963,11 @@ function slugify(str) {
     }
     const collapseAllBtn = document.getElementById('collapseAllLayers');
     const toggleVisibilityBtn = document.getElementById('toggleVisibility');
-    let allLayersCollapsed = true;
+    function updateCollapseAllLabel() {
+      if (!collapseAllBtn) return;
+      const expand = Object.values(warstwy).some(layer => layer.collapsed);
+      collapseAllBtn.textContent = expand ? 'Rozwiń wszystkie' : 'Schowaj wszystkie';
+    }
     let allLayersVisible = true;
     let pendingNewLayerMainCategory = null;
     const hideNewLayerControls = () => {
@@ -7575,12 +7602,10 @@ function slugify(str) {
       collapseAllBtn.addEventListener('click', () => {
         const layers = Object.values(warstwy);
         const shouldExpandAll = layers.some(layer => layer && layer.collapsed);
-        allLayersCollapsed = !shouldExpandAll;
         Object.keys(warstwy).forEach(n => {
-          warstwy[n].collapsed = allLayersCollapsed;
+          warstwy[n].collapsed = !shouldExpandAll;
         });
         persistAllLayerCollapseStates();
-        collapseAllBtn.textContent = allLayersCollapsed ? 'Rozwiń' : 'Zwiń';
         generujListeWarstw();
       });
     }
@@ -17982,7 +18007,8 @@ function getTripPointEmoji(p) {
       const total = Object.values(warstwy).reduce((sum, layer) =>
         !layer.temporary && selectedMainCategories.has(normalizeMainCategory(layer.mainCategory))
           ? sum + layer.lista.length : sum, 0);
-      counter.textContent = `Liczba miejsc: ${total}`;
+      const noun = total === 1 ? 'miejsce' : (total % 10 >= 2 && total % 10 <= 4 && (total % 100 < 12 || total % 100 > 14) ? 'miejsca' : 'miejsc');
+      counter.textContent = `${total.toLocaleString('pl-PL')} ${noun}`;
     }
 
     function generujListeWarstw(options = {}) {
@@ -18173,6 +18199,7 @@ function getTripPointEmoji(p) {
           const willExpand = !warstwy[nazwa].collapsed;
           updateLayerToggleSymbol();
           setLayerCollapseState(nazwa, warstwy[nazwa].collapsed);
+          updateCollapseAllLabel();
           if (willExpand && !listaP.dataset.rendered) {
             layerCollapseLoading = true;
             showLayerLoading();
@@ -18271,10 +18298,7 @@ function getTripPointEmoji(p) {
       if (hideMainPinsInTripMode) applyTripMainPinsVisibility();
       updateMainPinsVisibilityToggleLabels();
       applySearchFilter();
-      allLayersCollapsed = Object.values(warstwy).every(w => !!w.collapsed);
-      if (collapseAllBtn) {
-        collapseAllBtn.textContent = allLayersCollapsed ? 'Rozwiń' : 'Zwiń';
-      }
+      updateCollapseAllLabel();
       allLayersVisible = Object.values(warstwy).every(w => w.visible);
       if (toggleVisibilityBtn) {
         toggleVisibilityBtn.textContent = allLayersVisible ? 'Ukryj warstwy' : 'Pokaż warstwy';
