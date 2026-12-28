@@ -14,11 +14,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-28 v.0.772';
+    const BUILD_VERSION = '2026-12-28 v.0.773';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-12-28-v0.772" />
+  <link rel="stylesheet" href="style.css?v=2026-12-28-v0.773" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
@@ -4309,6 +4309,7 @@ body > .list-dropdown > :is(div, span) {
     <button id="routeEditClose" onclick="closeRouteEditor()">Zamknij</button>
     <button id="routeEditApply" onclick="applyRouteEdits()">Zastosuj</button>
   </div>
+  <div id="gpsLoadingMessage" role="status">Wczytuję lokalizację GPS...</div>
   <button id="gpsFollowBtn">GPS</button>
 
   <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
@@ -5280,16 +5281,14 @@ function slugify(str) {
       if (appInitialized) return;
       appInitialized = true;
       initMap();
-      const startMobileControls = () => {
-        if (window.innerWidth <= 800 || document.body.classList.contains('mobile-layout')) {
-          initGeolocation();
-        }
-        setupMobile();
-      };
+      // GPS needs only the map. The form controls below this script still need the DOM.
+      if (window.innerWidth <= 800 || document.body.classList.contains('mobile-layout')) {
+        initGeolocation();
+      }
       if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', startMobileControls, { once: true });
+        document.addEventListener('DOMContentLoaded', setupMobile, { once: true });
       } else {
-        startMobileControls();
+        setupMobile();
       }
       loadLayersFromFirestore().then(layersLoaded => {
         if (window.innerWidth <= 700) {
@@ -19272,6 +19271,38 @@ function confirmLayerDelete() {
     iconAnchor: [12, 12]
   });
   let gpsWatchId = null;
+  let gpsRequest = 0;
+  let gpsPreview = null;
+
+  function clearGpsPreview() {
+    gpsPreview?.remove();
+    gpsPreview = null;
+  }
+
+  async function previewGpsPosition(isPending, message) {
+    // Avoid a second permission prompt. Only the live watch may set currentLocation.
+    const pending = () => isPending() && !currentLocation && followGps && !gpsPreview;
+    try {
+      const permission = await navigator.permissions?.query({ name: 'geolocation' });
+      if (permission?.state !== 'granted' || !pending()) return;
+      navigator.geolocation.getCurrentPosition(pos => {
+        if (!pending()) return;
+        const { latitude, longitude, accuracy } = pos.coords;
+        if (![latitude, longitude, accuracy, pos.timestamp].every(Number.isFinite)
+            || accuracy <= 0 || accuracy > 500 || Date.now() - pos.timestamp > 15000) return;
+        const center = [latitude, longitude];
+        gpsPreview = L.circle(center, {
+          radius: Math.max(accuracy, 15), color: '#3388ff', weight: 2,
+          fillOpacity: 0.18, interactive: false
+        }).addTo(map);
+        if (message) message.textContent = 'Pozycja przybliżona • Ustalam GPS…';
+        suppressGpsFollowViewportLoading();
+        map.setView(center, accuracy > 150 ? 14 : 16, { animate: false });
+      }, () => {}, { enableHighAccuracy: false, maximumAge: 15000, timeout: 3500 });
+    } catch {
+      // The precise watch also works without the Permissions API.
+    }
+  }
   let followGps = true;
   window.gpsFollowActive = true;
   window.stopGpsFollow = stopGpsFollow;
@@ -19314,8 +19345,17 @@ function confirmLayerDelete() {
     }
     const gpsLoading = document.getElementById('gpsLoadingMessage');
     const gpsBtn = document.getElementById('gpsFollowBtn');
-    if (gpsLoading && !currentLocation) gpsLoading.style.display = 'block';
+    const request = ++gpsRequest;
+    let waitingForFix = true;
+    clearGpsPreview();
+    if (gpsLoading && !currentLocation) {
+      gpsLoading.textContent = 'Wczytuję lokalizację GPS...';
+      gpsLoading.style.display = 'block';
+    }
     gpsWatchId = navigator.geolocation.watchPosition(pos => {
+      if (request !== gpsRequest) return;
+      waitingForFix = false;
+      clearGpsPreview();
       currentLocation = [pos.coords.latitude, pos.coords.longitude];
       const heading = pos.coords.heading;
       let markerCreated = false;
@@ -19338,6 +19378,9 @@ function confirmLayerDelete() {
       if (typeof window.updateMobileSavePinButton === 'function') window.updateMobileSavePinButton();
       if (gpsLoading) gpsLoading.style.display = 'none';
     }, err => {
+      if (request !== gpsRequest) return;
+      waitingForFix = false;
+      clearGpsPreview();
       console.error('geo error', err);
       if (gpsLoading) gpsLoading.style.display = 'none';
       if (!currentLocation) {
@@ -19347,6 +19390,9 @@ function confirmLayerDelete() {
           : 'Nie udało się ustalić lokalizacji. Naciśnij GPS, aby spróbować ponownie.', 5000);
       }
     }, { enableHighAccuracy: true, timeout: 15000 });
+    if (!currentLocation && followGps) {
+      previewGpsPosition(() => request === gpsRequest && waitingForFix, gpsLoading);
+    }
   }
 
   async function ensureMovingLayer() {
@@ -19928,7 +19974,6 @@ function confirmLayerDelete() {
   <img id="centerMarker" src="https://maps.gstatic.com/mapfiles/api-3/images/spotlight-poi2.png" alt="center marker">
   <button id="savePinBtn">ZAPISZ POZYCJĘ</button>
   <div id="pinSavedMessage">Zapisano pinezkę</div>
-  <div id="gpsLoadingMessage">Wczytuję lokalizację GPS...</div>
   <div id="osmOverlayStatus" class="osm-status-loading">Wczytywanie miejsc OSM dla aktualnego obszaru…</div>
   <div id="mobilePinModal" class="mobile-modal">
     <div id="mobilePinModalContent" class="mobile-modal-content edit-popup">

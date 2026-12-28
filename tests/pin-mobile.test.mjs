@@ -230,3 +230,69 @@ test('single deletion preserves other sidebar rows without rebuilding the list',
   assert.equal(info.label.textContent, 'A (1)');
   assert.deepEqual([...ctx.selectedPinIds], ['2']);
 });
+
+async function gpsFixture(permission = 'granted') {
+  const views = [], watches = [], previews = [];
+  const message = {style: {}};
+  const ctx = {
+    window: {}, console: {error() {}, log() {}}, requestAnimationFrame() {},
+    document: {getElementById: id => id === 'gpsLoadingMessage' ? message : {style: {}}},
+    navigator: {
+      permissions: {query: async () => ({state: permission})},
+      geolocation: {
+        watchPosition(ok, fail, options) { return watches.push({ok, fail, options}); },
+        clearWatch() {},
+        getCurrentPosition(ok) { previews.push(ok); }
+      }
+    },
+    L: {circle: layer, marker: layer, divIcon() {}},
+    map: {setView: (point, zoom) => views.push([...point, zoom])},
+    suppressGpsFollowViewportLoading() {}, showToast() {}
+  };
+  function layer() { return {addTo() {return this;}, remove() {}}; }
+  runInNewContext(section('const GPS_ARROW_BASE_TRANSFORM', 'async function ensureMovingLayer') +
+    '\nthis.position = () => currentLocation;', ctx);
+  ctx.initGeolocation();
+  await new Promise(resolve => setImmediate(resolve));
+  return {ctx, views, watches, previews, message};
+}
+
+const fix = (latitude, accuracy = 30, age = 0) => ({
+  coords: {latitude, longitude: 21, accuracy}, timestamp: Date.now() - age
+});
+
+test('quick GPS preview never supplies coordinates to save or overrides live GPS', async () => {
+  const {ctx, views, watches, previews, message} = await gpsFixture();
+  assert.equal(watches[0].options.enableHighAccuracy, true);
+  previews[0](fix(51, 250));
+  assert.deepEqual(views, [[51,21,14]]);
+  assert.equal(ctx.position(), null);
+  watches[0].ok(fix(52));
+  assert.deepEqual([...ctx.position()], [52,21]);
+  assert.equal(message.style.display, 'none');
+  assert.deepEqual(views.at(-1), [52,21,16]);
+  const second = await gpsFixture();
+  second.watches[0].ok(fix(52));
+  second.previews[0](fix(51));
+  assert.deepEqual(second.views, [[52,21,16]]);
+});
+
+test('GPS ignores stale, inaccurate and superseded previews and respects manual pan', async () => {
+  assert.equal((await gpsFixture('prompt')).previews.length, 0);
+  for (const pos of [fix(51, 800), fix(51, 30, 20000)]) {
+    const {previews, views} = await gpsFixture();
+    previews[0](pos);
+    assert.equal(views.length, 0);
+  }
+  const {ctx, watches, previews, views} = await gpsFixture();
+  watches[0].fail({code: 3});
+  previews[0](fix(51));
+  ctx.initGeolocation(true);
+  await new Promise(resolve => setImmediate(resolve));
+  watches[0].ok(fix(51));
+  ctx.stopGpsFollow();
+  previews[1](fix(51));
+  watches[1].ok(fix(52));
+  assert.deepEqual(views, []);
+  assert.deepEqual([...ctx.position()], [52,21]);
+});

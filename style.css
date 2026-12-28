@@ -323,16 +323,19 @@
 
 #gpsLoadingMessage {
   position: fixed;
-  top: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 115px);
+  pointer-events: none;
+  width: max-content;
+  max-width: 85vw;
   left: 50%;
-  transform: translate(-50%, -50%);
+  transform: translateX(-50%);
   background: rgba(0,0,0,0.8);
   color: #fff;
   padding: 10px 20px;
   border-radius: 8px;
   z-index: 2000;
   display: none;
-  font-size: 20px;
+  font-size: 13px;
   text-align: center;
 }
 
