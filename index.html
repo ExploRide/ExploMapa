@@ -14,11 +14,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-28 v.0.773';
+    const BUILD_VERSION = '2026-12-28 v.0.774';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-12-28-v0.773" />
+  <link rel="stylesheet" href="style.css?v=2026-12-28-v0.774" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
@@ -2979,13 +2979,38 @@ img.emoji {
     }
 
     #geosearch-container {
-      background: rgba(16, 18, 22, 0.45);
-      border: 1px solid var(--ui-border);
+      --search-size: max(34px, calc(34px * var(--ui-scale)));
+      background: #1d2029;
+      border: 1px solid #484e5e;
       border-radius: 999px;
-      padding: 2px;
+      padding: 0;
+      gap: 0;
       box-shadow: var(--ui-shadow);
-      backdrop-filter: blur(4px);
     }
+    #geosearch-container #geosearch {
+      background: transparent;
+      min-width: 0;
+      height: var(--search-size);
+      box-sizing: border-box;
+      border: none;
+      padding-left: 12px;
+    }
+    #geosearch-container #geosearchBtn {
+      display: grid;
+      place-items: center;
+      width: var(--search-size);
+      height: var(--search-size);
+      box-sizing: border-box;
+      padding: 0;
+      border: 3px solid transparent;
+      border-radius: 50%;
+      background: #424958 padding-box;
+      color: #fff;
+      transform: none;
+    }
+    #geosearch-container #geosearchBtn:hover { background-color: #535c6c; }
+    #geosearch-container #geosearchBtn:active { background-color: #343a46; }
+    #geosearchBtn svg { width: 50%; height: auto; }
 
     #geosearch,
     #wyszukiwarka {
@@ -4027,7 +4052,12 @@ body > .list-dropdown > :is(div, span) {
   </div>
   <form id="geosearch-container" onsubmit="return false;">
     <input type="search" id="geosearch" placeholder="Szukaj adresu lub współrzędnych..." enterkeyhint="search">
-    <button id="geosearchBtn" class="tool-btn" title="Szukaj" type="submit">🔍</button>
+    <button id="geosearchBtn" class="tool-btn" title="Szukaj" type="submit" aria-label="Szukaj">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true">
+        <circle cx="10" cy="10" r="7.5"/>
+        <path d="M15.5 15.5 22 22"/>
+      </svg>
+    </button>
     <div id="geosearch-suggestions"></div>
   </form>
   <div id="narzedzia" aria-label="Narzędzia mapy">
