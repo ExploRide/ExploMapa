@@ -12,11 +12,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
   <script>
-    const BUILD_VERSION = '2026-12-28 v.0.767';
+    const BUILD_VERSION = '2026-12-28 v.0.768';
     window.BUILD_VERSION = BUILD_VERSION;
     window.APP_BUILD = BUILD_VERSION;
   </script>
-  <link rel="stylesheet" href="style.css?v=2026-12-28-v0.767" />
+  <link rel="stylesheet" href="style.css?v=2026-12-28-v0.768" />
   <link rel="icon" type="image/png" sizes="1080x1080" href="./fav1080.png">
 <link rel="apple-touch-icon" sizes="1080x1080" href="./fav1080.png">
 
@@ -1591,8 +1591,8 @@ body.trip-planner-mode #tripPlannerPanel { display:block !important; }
 body.trip-planner-mode .trip-mode-toggle { display:flex !important; }
 .trip-planner-panel { background:#17191f; border:1px solid var(--ui-border); border-radius:var(--ui-radius-sm); padding:8px; margin-bottom:8px; }
 .trip-select-row { display:flex; gap:6px; margin-bottom:8px; }
-.trip-planner-toggle-row, .main-pins-toggle-row { /*margin-top:8px; padding-top:8px; */border-top:1px solid var(--ui-border); }
-.main-pins-toggle-row { display:flex; gap:4px; align-items:center; }
+.trip-planner-toggle-row { border-top:1px solid var(--ui-border); }
+.main-pins-toggle-row { margin-top:4px; display:flex; gap:4px; align-items:center; }
 #tripPinsVisibilityToggle, #mainPinsVisibilityToggle, #collapseAllLayers { width:100%; background:#1d2028; color:#eee; border:1px solid var(--ui-border); border-radius:var(--ui-radius-sm); font-size:12px; padding:6px; cursor:pointer; }
 .main-pins-toggle-row #collapseAllLayers,
 .main-pins-toggle-row #mainPinsVisibilityToggle { flex:1 1 0; min-width:0; width:auto; font-size:11px; line-height:1.1; padding:6px 4px; white-space:nowrap; }
@@ -2127,10 +2127,7 @@ body.mobile-layout .popup-description.scrollable {
   margin: 6px 0;
 }
 .main-category-filters {
-  border: 1px solid #444;
-  border-radius: 6px;
-  padding: 8px;
-  margin-bottom: 8px;
+  padding: 8px 8px 0;
   display: grid;
   gap: 4px;
 }
@@ -2914,7 +2911,7 @@ img.emoji {
     }
 
     .pin-total-counter {
-      margin-top: 6px;
+      margin-top: 0;
       font-weight: 600;
       font-size: 13px;
       color: var(--ui-text);
